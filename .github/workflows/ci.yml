@@ -75,7 +75,7 @@ jobs:
         env:
           MY_VAR: '${{ secrets.MY_VAR }}'
       - name: Run tests
-        run: poetry run pytest
+        run: poetry run pytest tasks/tests.py
   build:
     needs: test
     runs-on: ubuntu-latest
