@@ -69,7 +69,7 @@ jobs:
         run: pipx install poetry
       - name: Install dependencies
         run: |
-          poetry install
+          poetry install --no-root
       - name: Load environment variables
         run: echo ".env loaded"
         env:
