@@ -1,3 +1,236 @@
-# from django.db import models
+import uuid
 
-# Create your models here.
+from django.contrib.auth.models import AbstractUser
+from django.db import models
+from rest_framework.exceptions import ValidationError
+
+
+class User(AbstractUser):
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    email = models.EmailField(unique=True)
+    username = models.CharField(max_length=150, unique=True)
+    date_joined = models.DateTimeField(auto_now_add=True)
+    avatar_url = models.URLField(null=True, blank=True)
+
+    class Meta:
+        ordering = ["-date_joined"]
+
+    def __str__(self):
+        return f"User: {self.username} {self.email}"
+
+
+class Project(models.Model):
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    name = models.CharField(max_length=255)
+    description = models.TextField(null=True, blank=True)
+    logo_url = models.URLField(null=True, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+    users = models.ManyToManyField(User, through="ProjectUser", related_name="projects")
+
+    class Meta:
+        ordering = ["-created_at"]
+
+    def __str__(self):
+        return f"Project: {self.name}"
+
+
+class ProjectUser(models.Model):
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    project = models.ForeignKey(Project, on_delete=models.CASCADE)
+    user = models.ForeignKey(User, on_delete=models.CASCADE)
+    is_creator = models.BooleanField(default=False)
+    role = models.ForeignKey("Role", on_delete=models.CASCADE)
+    joined_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["-joined_at"]
+        constraints = [
+            models.UniqueConstraint(fields=["project", "user"], name="unique_project_user")
+        ]
+
+    def __str__(self):
+        return (
+            f"ProjectUser: {self.user.username} - {self.project.name} "
+            f"(is_creator: {self.is_creator}, role: {self.role.name})"
+        )
+
+
+class Task(models.Model):
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    title = models.CharField(max_length=255)
+    description = models.TextField(null=True, blank=True)
+    status = models.CharField(max_length=50)
+    priority = models.CharField(max_length=50)
+    deadline = models.DateTimeField(null=True, blank=True)
+    project = models.ForeignKey(Project, on_delete=models.CASCADE, related_name="tasks")
+    created_by = models.ForeignKey(User, on_delete=models.CASCADE, related_name="created_tasks")
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+    performers = models.ManyToManyField(
+        User, through="TaskAssignment", related_name="assigned_tasks"
+    )
+    subscribers = models.ManyToManyField(
+        User, through="TaskSubscription", related_name="subscriptions"
+    )
+
+    class Meta:
+        ordering = ["-created_at"]
+
+    def __str__(self):
+        return f"Task: {self.title}"
+
+
+class TaskAssignment(models.Model):
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    task = models.ForeignKey(Task, on_delete=models.CASCADE)
+    user = models.ForeignKey(User, on_delete=models.CASCADE)
+    assigned_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["-assigned_at"]
+        constraints = [
+            models.UniqueConstraint(fields=["task", "user"], name="unique_task_assignment")
+        ]
+
+    def __str__(self):
+        return f"TaskAssignment: {self.task.title} - {self.user.username}"
+
+
+class Notification(models.Model):
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    recipient = models.ForeignKey(User, on_delete=models.CASCADE, related_name="notifications")
+    task = models.ForeignKey(Task, on_delete=models.CASCADE, related_name="task_notifications")
+    message = models.TextField()
+    sent_at = models.DateTimeField(auto_now_add=True)
+    is_sent = models.BooleanField(default=False)
+
+    class Meta:
+        ordering = ["-sent_at"]
+
+    def __str__(self):
+        return f"Notification: {self.task.title} - {self.recipient.username}"
+
+
+class Invitation(models.Model):
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    project = models.ForeignKey(Project, on_delete=models.CASCADE, related_name="invitations")
+    invited_by = models.ForeignKey(User, on_delete=models.CASCADE, related_name="sent_invitations")
+    invited_user = models.ForeignKey(
+        User, on_delete=models.CASCADE, related_name="received_invitations"
+    )
+    role = models.ForeignKey("Role", on_delete=models.CASCADE)
+    token = models.CharField(max_length=255)
+    expires_at = models.DateTimeField()
+    accepted = models.BooleanField(default=False)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["-created_at"]
+
+    def __str__(self):
+        return (
+            f"Invitation: from {self.invited_by.username} to {self.invited_user.username} "
+            f"on {self.project.name} in {self.role.name}"
+        )
+
+
+class Attachment(models.Model):
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    task = models.OneToOneField(Task, on_delete=models.CASCADE, related_name="attachment")
+    file_url = models.URLField()
+
+    def __str__(self):
+        return f"Attachment: to {self.task.title}"
+
+
+class TaskSubscription(models.Model):
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    task = models.ForeignKey(Task, on_delete=models.CASCADE)
+    user = models.ForeignKey(User, on_delete=models.CASCADE)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=["task", "user"], name="unique_task_subscription")
+        ]
+
+    def __str__(self):
+        return f"TaskSubscription: of {self.user.username} to {self.task.title}"
+
+
+class Role(models.Model):
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    name = models.CharField(max_length=50, unique=True)
+    permissions = models.ManyToManyField(
+        "Permission", through="RolePermission", related_name="roles"
+    )
+
+    def __str__(self):
+        return f"Role: {self.name}"
+
+
+class Permission(models.Model):
+    CREATE = "C"
+    READ = "R"
+    UPDATE = "U"
+    DELETE = "D"
+    EDIT_FIELD = "EF"
+    NULLIFY_FIELD = "NF"
+    ACTION_CHOICES = {
+        CREATE: "Create",
+        READ: "Read",
+        UPDATE: "Update",
+        DELETE: "Delete",
+        EDIT_FIELD: "Edit Field",
+        NULLIFY_FIELD: "Nullify Field",
+    }
+
+    FIELD_ACTIONS = {EDIT_FIELD, NULLIFY_FIELD}
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    action = models.CharField(max_length=20, choices=ACTION_CHOICES)
+    target_model = models.CharField(max_length=50)
+    field_name = models.CharField(max_length=50, blank=True, null=True)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(
+                fields=["action", "target_model", "field_name"],
+                name="unique_permission_with_field",
+            ),
+            models.UniqueConstraint(
+                fields=["action", "target_model"],
+                condition=models.Q(field_name__isnull=True),
+                name="unique_permission_without_field",
+            ),
+        ]
+
+    def clean(self):
+        if self.action in self.FIELD_ACTIONS and not self.field_name:
+            raise ValidationError("Field name must be specified for field-related actions.")
+        if self.action not in self.FIELD_ACTIONS and self.field_name:
+            raise ValidationError("Field name must not be specified for object-related actions.")
+
+    def save(self, *args, **kwargs):
+        self.clean()
+        super().save(*args, **kwargs)
+
+    def __str__(self):
+        return (
+            f"Permission: {self.action} {self.target_model}"
+            f'{" " + self.field_name if self.field_name else ""}'
+        )
+
+
+class RolePermission(models.Model):
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    role = models.ForeignKey(Role, on_delete=models.CASCADE)
+    permission = models.ForeignKey(Permission, on_delete=models.CASCADE)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=["role", "permission"], name="unique_role_permission")
+        ]
+
+    def __str__(self):
+        return f"RolePermission: {self.role.name} - {self.permission}"

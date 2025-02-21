@@ -1,0 +1,45 @@
+from django.apps import apps
+from django.db.models.signals import post_migrate
+from django.dispatch import receiver
+
+from todo.models import Permission
+
+
+@receiver(post_migrate)
+def generate_permissions(_sender, **_kwargs):
+    """
+    Signal handler to generate permissions for all models in the 'todo' app after migrations.
+
+    Creates permissions for actions and editable fields of each model, ensuring that
+    permissions are up-to-date with the current schema. Existing permissions are not duplicated.
+    """
+    print("Generating permissions...")
+    for model in apps.get_models():
+        if model._meta.app_label == "todo":
+            model_name = model._meta.model_name
+            permissions = []
+
+            for action in Permission.ACTION_CHOICES:
+                if action not in Permission.FIELD_ACTIONS:
+                    permissions.append(Permission(action=action, target_model=model_name))
+
+            for field in model._meta.get_fields():
+                if field.editable and not field.auto_created:
+                    if field.name != "id":
+                        permissions.append(
+                            Permission(
+                                action=Permission.EDIT_FIELD,
+                                target_model=model_name,
+                                field_name=field.name,
+                            )
+                        )
+                    if getattr(field, "null", False):
+                        permissions.append(
+                            Permission(
+                                action=Permission.NULLIFY_FIELD,
+                                target_model=model_name,
+                                field_name=field.name,
+                            )
+                        )
+
+            Permission.objects.bulk_create(permissions, ignore_conflicts=True)
