@@ -6,7 +6,7 @@ from todo.models import Permission
 
 
 @receiver(post_migrate)
-def generate_permissions(_sender, **_kwargs):
+def generate_permissions(sender, **kwargs):  # pylint: disable=W0613
     """
     Signal handler to generate permissions for all models in the 'todo' app after migrations.
 

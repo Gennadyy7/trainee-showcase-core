@@ -17,8 +17,14 @@ Including another URLconf
 
 from django.contrib import admin
 from django.urls import include, path
+from rest_framework.authtoken.views import (  # Delete if test authentication is not required
+    obtain_auth_token,
+)
 
 urlpatterns = [
     path("admin/", admin.site.urls),
     path("api/todo/", include("todo.urls")),
+    path(
+        "auth/", obtain_auth_token, name="api_token_auth"
+    ),  # Delete if test authentication is not required
 ]

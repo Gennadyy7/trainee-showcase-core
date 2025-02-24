@@ -1,7 +1,7 @@
 from django.contrib.auth.models import AnonymousUser
 from rest_framework.permissions import BasePermission
 
-from todo.models import Permission
+from todo.models import Permission, ProjectUser
 
 
 class ProjectPermission(BasePermission):
@@ -20,12 +20,22 @@ class ProjectPermission(BasePermission):
         return mapping.get(method)
 
     @staticmethod
-    def _check_permission(_user, action, _target_model, field_name=None):
+    def _check_permission(user, action, project, field_name=None):
         if field_name and action not in Permission.FIELD_ACTIONS:
             return False
-        return True
+        try:
+            project_user = ProjectUser.objects.get(project=project, user=user)
+            role = project_user.role
 
-    def has_permission(self, request, view):
+            if field_name:
+                return role.permissions.filter(
+                    action=action, target_model="project", field_name=field_name
+                ).exists()
+            return role.permissions.filter(action=action, target_model="project").exists()
+        except ProjectUser.DoesNotExist:
+            return False
+
+    def has_permission(self, request, view):  # pylint: disable=W0613
         """
         Determines if the user has permission to perform the requested action on the target model.
         """
@@ -37,7 +47,31 @@ class ProjectPermission(BasePermission):
         if not action:
             return False
 
-        target_model = view.queryset.model._meta.model_name
-        print(f"Model name: {target_model}")
+        return True
 
-        return self._check_permission(user, action, target_model)
+    def has_object_permission(self, request, view, obj):  # pylint: disable=W0613
+        """
+        Determines if the user has permission to perform the requested action on a specific object.
+        """
+        user = request.user
+
+        if user.is_superuser:
+            return True
+
+        action = self._get_action_from_request(request)
+
+        if action == Permission.UPDATE:
+            if not request.data:
+                return False
+
+            updated_fields = request.data.keys()
+
+            def check_field_permission(field_name):
+                value = request.data.get(field_name)
+                if value is None:
+                    return self._check_permission(user, Permission.NULLIFY_FIELD, obj, field_name)
+                return self._check_permission(user, Permission.EDIT_FIELD, obj, field_name)
+
+            return all(check_field_permission(field_name) for field_name in updated_fields)
+
+        return self._check_permission(user, action, obj)
