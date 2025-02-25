@@ -1,11 +1,19 @@
 from django.db.transaction import atomic
-from rest_framework import filters, viewsets
+from rest_framework import filters, mixins, viewsets
+from rest_framework.permissions import IsAuthenticated
+from rest_framework.viewsets import GenericViewSet
 
 from todo.filters import TaskStatusFilterBackend, TaskTitleFilterBackend
 from todo.models import Permission, Project, ProjectUser, Role, Task
 from todo.pagination import StandardPagination
-from todo.permissions import ProjectPermission
-from todo.serializers import ProjectSerializer, TaskSerializer
+from todo.permissions import IsSafeOrSuperUser, ProjectPermission, TaskPermission
+from todo.serializers import (
+    AddUserToProjectSerializer,
+    PermissionSerializer,
+    ProjectSerializer,
+    RoleSerializer,
+    TaskSerializer,
+)
 
 
 class ProjectViewSet(viewsets.ModelViewSet):
@@ -68,3 +76,57 @@ class TaskViewSet(viewsets.ModelViewSet):
     pagination_class = StandardPagination
     filter_backends = [TaskTitleFilterBackend, TaskStatusFilterBackend, filters.OrderingFilter]
     ordering_fields = ["created_at", "title"]
+    permission_classes = [TaskPermission]
+
+    def get_queryset(self):
+        """
+        Retrieves the queryset of tasks based on user permissions.
+
+        Logic:
+        1. Superusers can access all tasks.
+        2. Regular users can only access tasks within projects where they have READ permission.
+
+        Returns:
+            QuerySet: Filtered queryset of Task objects.
+        """
+        user = self.request.user
+        if user.is_superuser:
+            return Task.objects.all()
+        user_projects = Project.objects.filter(
+            projectuser__user=user,
+            projectuser__role__permissions__action=Permission.READ,
+        ).distinct()
+        return Task.objects.filter(project__in=user_projects).distinct()
+
+    def perform_create(self, serializer):
+        """
+        Overrides the create operation to automatically set the 'created_by' field.
+
+        Logic:
+        1. Sets the 'created_by' field to the current authenticated user.
+        2. Saves the new task instance.
+
+        Parameters:
+            serializer (TaskSerializer): The serializer instance containing validated data.
+
+        Returns:
+            None
+        """
+        serializer.save(created_by=self.request.user)
+
+
+class RoleViewSet(viewsets.ModelViewSet):
+    queryset = Role.objects.all()
+    serializer_class = RoleSerializer
+    permission_classes = [IsSafeOrSuperUser]
+
+
+class PermissionViewSet(mixins.RetrieveModelMixin, mixins.ListModelMixin, GenericViewSet):
+    queryset = Permission.objects.all()
+    serializer_class = PermissionSerializer
+    permission_classes = [IsAuthenticated]
+
+
+class ProjectUserViewSet(viewsets.ModelViewSet):
+    queryset = ProjectUser.objects.all()
+    serializer_class = AddUserToProjectSerializer

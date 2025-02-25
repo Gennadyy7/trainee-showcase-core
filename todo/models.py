@@ -40,7 +40,7 @@ class ProjectUser(models.Model):
     project = models.ForeignKey(Project, on_delete=models.CASCADE)
     user = models.ForeignKey(User, on_delete=models.CASCADE)
     is_creator = models.BooleanField(default=False)
-    role = models.ForeignKey("Role", on_delete=models.CASCADE)
+    role = models.ForeignKey("Role", on_delete=models.PROTECT)
     joined_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:
