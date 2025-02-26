@@ -1,18 +1,27 @@
+from django.contrib.auth import get_user_model
 from django.db.transaction import atomic
 from rest_framework import filters, mixins, viewsets
+from rest_framework.authtoken.models import Token
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.viewsets import GenericViewSet
 
 from todo.filters import TaskStatusFilterBackend, TaskTitleFilterBackend
 from todo.models import Permission, Project, ProjectUser, Role, Task
 from todo.pagination import StandardPagination
-from todo.permissions import IsSafeOrSuperUser, ProjectPermission, TaskPermission
+from todo.permissions import (
+    IsSafeOrSuperUser,
+    ProjectPermission,
+    ProjectUserPermission,
+    TaskPermission,
+    UserPermission,
+)
 from todo.serializers import (
-    AddUserToProjectSerializer,
     PermissionSerializer,
     ProjectSerializer,
+    ProjectUserSerializer,
     RoleSerializer,
     TaskSerializer,
+    UserSerializer,
 )
 
 
@@ -24,10 +33,7 @@ class ProjectViewSet(viewsets.ModelViewSet):
 
     def get_queryset(self):
         """
-        Returns a queryset of projects based on the user's permissions.
-
-        - Superusers can view all projects.
-        - Regular users can only view projects where they have the 'READ' permission.
+        ...
         """
         user = self.request.user
         if user.is_superuser:
@@ -39,21 +45,7 @@ class ProjectViewSet(viewsets.ModelViewSet):
     @atomic
     def perform_create(self, serializer):
         """
-        Creates a new project and automatically adds the project creator as an administrator.
-
-        When creating a new project:
-        1. Saves the project using the serializer.
-        2. Retrieves or creates the "admin" role and
-        assigns all available permissions to it (if the role is newly created).
-        3. Creates a record in the ProjectUser table
-        linking the project creator to the new project,
-           marking them as the creator (`is_creator=True`) and assigning the admin role.
-
-        Parameters:
-        serializer (Serializer): The serializer containing data for project creation.
-
-        Returns:
-        None
+        ...
         """
         project = serializer.save()
         creator = self.request.user
@@ -80,14 +72,7 @@ class TaskViewSet(viewsets.ModelViewSet):
 
     def get_queryset(self):
         """
-        Retrieves the queryset of tasks based on user permissions.
-
-        Logic:
-        1. Superusers can access all tasks.
-        2. Regular users can only access tasks within projects where they have READ permission.
-
-        Returns:
-            QuerySet: Filtered queryset of Task objects.
+        ...
         """
         user = self.request.user
         if user.is_superuser:
@@ -129,4 +114,24 @@ class PermissionViewSet(mixins.RetrieveModelMixin, mixins.ListModelMixin, Generi
 
 class ProjectUserViewSet(viewsets.ModelViewSet):
     queryset = ProjectUser.objects.all()
-    serializer_class = AddUserToProjectSerializer
+    serializer_class = ProjectUserSerializer
+    permission_classes = [ProjectUserPermission]
+
+
+class UserViewSet(viewsets.ModelViewSet):
+    queryset = get_user_model().objects.all()
+    serializer_class = UserSerializer
+    permission_classes = [UserPermission]
+
+    # Delete it when you don't need it
+    def create(self, request, *args, **kwargs):
+        """
+        ...
+        """
+        response = super().create(request, *args, **kwargs)
+        user_id = response.data.get("id")
+        user = get_user_model().objects.filter(id=user_id).first()
+        if user:
+            token, _ = Token.objects.get_or_create(user=user)
+            print(f"User {user.username} token: {token.key}")
+        return response
