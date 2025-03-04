@@ -57,11 +57,37 @@ class ProjectUser(models.Model):
 
 
 class Task(models.Model):
+    STATUS_TO_DO = "to_do"
+    STATUS_IN_PROGRESS = "in_progress"
+    STATUS_ON_HOLD = "on_hold"
+    STATUS_COMPLETED = "completed"
+    STATUS_CANCELLED = "cancelled"
+
+    STATUS_CHOICES = {
+        STATUS_TO_DO: "To Do",
+        STATUS_IN_PROGRESS: "In Progress",
+        STATUS_ON_HOLD: "On Hold",
+        STATUS_COMPLETED: "Completed",
+        STATUS_CANCELLED: "Cancelled",
+    }
+
+    PRIORITY_LOW = "low"
+    PRIORITY_MEDIUM = "medium"
+    PRIORITY_HIGH = "high"
+    PRIORITY_URGENT = "urgent"
+
+    PRIORITY_CHOICES = {
+        PRIORITY_LOW: "Low",
+        PRIORITY_MEDIUM: "Medium",
+        PRIORITY_HIGH: "High",
+        PRIORITY_URGENT: "Urgent",
+    }
+
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     title = models.CharField(max_length=255)
     description = models.TextField(null=True, blank=True)
-    status = models.CharField(max_length=50)
-    priority = models.CharField(max_length=50)
+    status = models.CharField(max_length=50, choices=STATUS_CHOICES, default=STATUS_TO_DO)
+    priority = models.CharField(max_length=50, choices=PRIORITY_CHOICES, default=PRIORITY_MEDIUM)
     deadline = models.DateTimeField(null=True, blank=True)
     project = models.ForeignKey(Project, on_delete=models.CASCADE, related_name="tasks")
     created_by = models.ForeignKey(User, on_delete=models.CASCADE, related_name="created_tasks")
