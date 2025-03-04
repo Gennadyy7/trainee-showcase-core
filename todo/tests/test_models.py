@@ -4,13 +4,17 @@ import pytest
 from django.contrib.auth import get_user_model
 from django.db import IntegrityError
 from django.utils.timezone import now, timedelta
+from rest_framework.exceptions import ValidationError
 
 from todo.models import (
+    Attachment,
     Invitation,
     Notification,
+    Permission,
     Project,
     ProjectUser,
     Role,
+    RolePermission,
     Task,
     TaskAssignment,
     TaskSubscription,
@@ -761,3 +765,244 @@ class TestInvitationModel:
             expires_at=now() - timedelta(days=1),
         )
         assert invitation.expires_at < now()
+
+
+@pytest.mark.django_db
+class TestAttachmentModel:
+    def test_attachment_creation(self):
+        """
+        ...
+        """
+        user_class = get_user_model()
+        user = user_class.objects.create_user(
+            username="user1", email="user1@example.com", password="12345"
+        )
+        project = Project.objects.create(name="Test Project")
+        task = Task.objects.create(title="Test Task", project=project, created_by=user)
+        attachment = Attachment.objects.create(task=task, file_url="https://example.com/file.pdf")
+        assert isinstance(attachment.id, UUID)
+        assert attachment.task == task
+        assert attachment.file_url == "https://example.com/file.pdf"
+
+    def test_unique_constraint(self):
+        """
+        ...
+        """
+        user_class = get_user_model()
+        user = user_class.objects.create_user(
+            username="user1", email="user1@example.com", password="12345"
+        )
+        project = Project.objects.create(name="Test Project")
+        task = Task.objects.create(title="Test Task", project=project, created_by=user)
+        Attachment.objects.create(task=task, file_url="https://example.com/file1.pdf")
+        with pytest.raises(IntegrityError):
+            Attachment.objects.create(task=task, file_url="https://example.com/file2.pdf")
+
+    def test_required_fields(self):
+        """
+        ...
+        """
+        with pytest.raises(IntegrityError):
+            Attachment.objects.create()
+
+    def test_str_representation(self):
+        """
+        ...
+        """
+        user_class = get_user_model()
+        user = user_class.objects.create_user(
+            username="user1", email="user1@example.com", password="12345"
+        )
+        project = Project.objects.create(name="Test Project")
+        task = Task.objects.create(title="Test Task", project=project, created_by=user)
+        attachment = Attachment.objects.create(task=task, file_url="https://example.com/file.pdf")
+        assert str(attachment) == "Attachment: to Test Task"
+
+    def test_related_name(self):
+        """
+        ...
+        """
+        user_class = get_user_model()
+        user = user_class.objects.create_user(
+            username="user1", email="user1@example.com", password="12345"
+        )
+        project = Project.objects.create(name="Test Project")
+        task = Task.objects.create(title="Test Task", project=project, created_by=user)
+        attachment = Attachment.objects.create(task=task, file_url="https://example.com/file.pdf")
+        assert task.attachment == attachment
+
+
+@pytest.mark.django_db
+class TestRoleModel:
+    def test_role_creation(self):
+        """
+        ...
+        """
+        role = Role.objects.create(name="Admin")
+        assert isinstance(role.id, UUID)
+        assert role.name == "Admin"
+        assert role.permissions.count() == 0
+
+    def test_unique_name_constraint(self):
+        """
+        ...
+        """
+        Role.objects.create(name="Admin")
+        with pytest.raises(IntegrityError):
+            Role.objects.create(name="Admin")
+
+    def test_permissions_relationship(self):
+        """
+        ...
+        """
+        role = Role.objects.create(name="Editor")
+        permission1 = Permission.objects.get(action=Permission.READ, target_model="task")
+        permission2 = Permission.objects.get(action=Permission.UPDATE, target_model="project")
+        RolePermission.objects.create(role=role, permission=permission1)
+        RolePermission.objects.create(role=role, permission=permission2)
+        assert role.permissions.count() == 2
+        assert permission1 in role.permissions.all()
+        assert permission2 in role.permissions.all()
+
+    def test_str_representation(self):
+        """
+        ...
+        """
+        role = Role.objects.create(name="Viewer")
+        assert str(role) == "Role: Viewer"
+
+    def test_related_name(self):
+        """
+        ...
+        """
+        role = Role.objects.create(name="Manager")
+        permission = Permission.objects.get(action=Permission.CREATE, target_model="user")
+        RolePermission.objects.create(role=role, permission=permission)
+        assert role in permission.roles.all()
+
+    def test_empty_permissions(self):
+        """
+        ...
+        """
+        role = Role.objects.create(name="Guest")
+        assert role.permissions.count() == 0
+        assert not list(role.permissions.all())
+
+    def test_remove_permission(self):
+        """
+        ...
+        """
+        role = Role.objects.create(name="Moderator")
+        permission = Permission.objects.create(action=Permission.DELETE, target_model="comment")
+        rp = RolePermission.objects.create(role=role, permission=permission)
+        assert role.permissions.count() == 1
+        rp.delete()
+        assert role.permissions.count() == 0
+
+
+@pytest.mark.django_db
+class TestPermissionModel:
+    def test_validation_errors(self):
+        """
+        ...
+        """
+        with pytest.raises(ValidationError) as e:
+            permission = Permission(action=Permission.EDIT_FIELD, target_model="task")
+            permission.clean()
+        assert "Field name must be specified" in str(e.value)
+
+        with pytest.raises(ValidationError) as e:
+            permission = Permission(
+                action=Permission.DELETE, target_model="project", field_name="description"
+            )
+            permission.clean()
+        assert "Field name must not be specified" in str(e.value)
+
+    def test_str_representation(self):
+        """
+        ...
+        """
+        permission1 = Permission.objects.get(action=Permission.UPDATE, target_model="task")
+        permission2 = Permission.objects.get(
+            action=Permission.EDIT_FIELD, target_model="project", field_name="name"
+        )
+        assert str(permission1) == "Permission: Update task"
+        assert str(permission2) == "Permission: Edit Field project name"
+
+    def test_save_method_calls_clean(self):
+        """
+        ...
+        """
+        with pytest.raises(ValidationError):
+            Permission.objects.create(action=Permission.NULLIFY_FIELD, target_model="user")
+
+
+@pytest.mark.django_db
+class TestRolePermissionModel:
+    def test_role_permission_creation(self):
+        """
+        ...
+        """
+        role = Role.objects.create(name="Editor")
+        permission = Permission.objects.get(action=Permission.UPDATE, target_model="task")
+        rp = RolePermission.objects.create(role=role, permission=permission)
+        assert isinstance(rp.id, UUID)
+        assert rp.role == role
+        assert rp.permission == permission
+
+    def test_unique_constraint(self):
+        """
+        ...
+        """
+        role = Role.objects.create(name="Admin")
+        permission = Permission.objects.get(action=Permission.CREATE, target_model="project")
+        RolePermission.objects.create(role=role, permission=permission)
+        with pytest.raises(IntegrityError):
+            RolePermission.objects.create(role=role, permission=permission)
+
+    def test_str_representation(self):
+        """
+        ...
+        """
+        role = Role.objects.create(name="Viewer")
+        permission = Permission.objects.get(action=Permission.READ, target_model="task")
+        rp = RolePermission.objects.create(role=role, permission=permission)
+        assert str(rp) == f"RolePermission: {role.name} - {permission}"
+
+    def test_related_name(self):
+        """
+        ...
+        """
+        role = Role.objects.create(name="Manager")
+        permission1 = Permission.objects.get(action=Permission.CREATE, target_model="user")
+        permission2 = Permission.objects.get(action=Permission.DELETE, target_model="user")
+        rp1 = RolePermission.objects.create(role=role, permission=permission1)
+        rp2 = RolePermission.objects.create(role=role, permission=permission2)
+        assert rp1 in role.permissions.through.objects.filter(role=role)
+        assert rp2 in role.permissions.through.objects.filter(role=role)
+        assert permission1 in role.permissions.all()
+        assert permission2 in role.permissions.all()
+
+    def test_cascade_delete(self):
+        """
+        ...
+        """
+        role = Role.objects.create(name="Tester")
+        permission = Permission.objects.get(action=Permission.READ, target_model="task")
+        rp = RolePermission.objects.create(role=role, permission=permission)
+        role.delete()
+        assert not RolePermission.objects.filter(id=rp.id).exists()
+
+        role = Role.objects.create(name="Reviewer")
+        permission = Permission.objects.get(action=Permission.UPDATE, target_model="task")
+        rp = RolePermission.objects.create(role=role, permission=permission)
+
+        permission.delete()
+        assert not RolePermission.objects.filter(id=rp.id).exists()
+
+    def test_required_fields(self):
+        """
+        ...
+        """
+        with pytest.raises(IntegrityError):
+            RolePermission.objects.create()

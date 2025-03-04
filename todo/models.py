@@ -242,8 +242,9 @@ class Permission(models.Model):
         super().save(*args, **kwargs)
 
     def __str__(self):
+        action_display = self.ACTION_CHOICES.get(self.action, self.action)
         return (
-            f"Permission: {self.action} {self.target_model}"
+            f"Permission: {action_display} {self.target_model}"
             f'{" " + self.field_name if self.field_name else ""}'
         )
 
