@@ -65,7 +65,7 @@ class ProjectPermission(GeneralPermission):
         ...
         """
         user = request.user
-        if isinstance(user, AnonymousUser):
+        if not user.is_authenticated:
             return False
 
         action = self._get_action_from_request(request)

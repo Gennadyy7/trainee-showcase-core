@@ -1,5 +1,4 @@
 from django.contrib.auth import get_user_model
-from django.db.transaction import atomic
 from rest_framework import serializers
 
 from todo.models import Permission, Project, ProjectUser, Role, Task
@@ -28,7 +27,6 @@ class RoleSerializer(serializers.ModelSerializer):
         model = Role
         fields = ["id", "name", "permissions"]
 
-    @atomic
     def create(self, validated_data):
         """
         ...
@@ -38,7 +36,6 @@ class RoleSerializer(serializers.ModelSerializer):
         # role.permissions.set(permissions)
         return role
 
-    @atomic
     def update(self, instance, validated_data):
         """
         ...
