@@ -2,9 +2,18 @@ from unittest.mock import Mock, patch
 
 from django.contrib.auth.models import AnonymousUser
 from django.test import TestCase
+from rest_framework.exceptions import ValidationError
+from rest_framework.permissions import SAFE_METHODS
 
-from todo.models import Permission, ProjectUser
-from todo.permissions import GeneralPermission, ProjectPermission
+from todo.models import Permission, Project, ProjectUser
+from todo.permissions import (
+    GeneralPermission,
+    IsSafeOrSuperUser,
+    ProjectPermission,
+    ProjectUserPermission,
+    TaskPermission,
+    UserPermission,
+)
 
 
 class GeneralPermissionTestCase(TestCase):
@@ -228,3 +237,391 @@ class ProjectPermissionTestCase(TestCase):
         ):
             result = self.permission.has_object_permission(self.request, self.view, self.obj)
             self.assertFalse(result)
+
+    def test_has_permission_with_create_action(self):
+        self.request.method = "POST"
+        with patch.object(
+            GeneralPermission, "_get_action_from_request", return_value=Permission.CREATE
+        ):
+            result = self.permission.has_permission(self.request, self.view)
+            self.assertTrue(result)
+
+    def test_has_object_permission_superuser(self):
+        self.user.is_superuser = True
+        result = self.permission.has_object_permission(self.request, self.view, self.obj)
+        self.assertTrue(result)
+
+    def test_has_object_permission_update_empty_data(self):
+        self.request.method = "PUT"
+        self.request.data = {}
+        with patch.object(
+            GeneralPermission, "_get_action_from_request", return_value=Permission.UPDATE
+        ):
+            result = self.permission.has_object_permission(self.request, self.view, self.obj)
+            self.assertFalse(result)
+
+    @patch("todo.permissions.GeneralPermission._check_obj_permissions")
+    def test_has_object_permission_nullify_field(self, mock_check_obj_permissions):
+        self.request.method = "PATCH"
+        self.request.data = {"field1": None}
+
+        mock_check_obj_permissions.side_effect = lambda u, a, o, f=None: (
+            a == Permission.NULLIFY_FIELD and f == "field1"
+        )
+
+        with patch.object(
+            GeneralPermission, "_get_action_from_request", return_value=Permission.UPDATE
+        ):
+            result = self.permission.has_object_permission(self.request, self.view, self.obj)
+            self.assertTrue(result)
+            mock_check_obj_permissions.assert_called_with(
+                self.user, Permission.NULLIFY_FIELD, self.obj, "field1"
+            )
+
+
+class TaskPermissionTestCase(TestCase):
+    def setUp(self):
+        self.permission = TaskPermission()
+
+        self.user = Mock(is_superuser=False, is_authenticated=True)
+        self.project = Mock(spec=Project)
+        self.task = Mock(project=self.project)
+        self.role = Mock()
+
+        self.request = Mock()
+        self.view = Mock()
+        self.obj = Mock()
+
+        self.request.user = self.user
+
+    def test_has_permission_anonymous_user(self):
+        self.request.user = Mock(is_authenticated=False)
+
+        result = self.permission.has_permission(self.request, self.view)
+        self.assertFalse(result)
+
+    @patch("todo.permissions.Project.objects.get")
+    def test_has_permission_create_missing_project(self, mock_get):  # pylint: disable=W0613
+        self.request.data = {}
+        with patch.object(
+            GeneralPermission, "_get_action_from_request", return_value=Permission.CREATE
+        ):
+            with self.assertRaises(ValidationError) as cm:
+                self.permission.has_permission(self.request, self.view)
+            self.assertIn("This field is required", str(cm.exception))
+
+    @patch("todo.permissions.Project.objects.get")
+    def test_has_permission_create_invalid_project(self, mock_get):
+        mock_get.side_effect = Project.DoesNotExist
+
+        self.request.data = {"project": 999}
+        with patch.object(
+            GeneralPermission, "_get_action_from_request", return_value=Permission.CREATE
+        ):
+            result = self.permission.has_permission(self.request, self.view)
+            self.assertFalse(result)
+
+    @patch("todo.permissions.GeneralPermission._get_role_for_user_in_project")
+    @patch("todo.permissions.Project.objects.get")
+    def test_has_permission_create_no_permission(self, mock_project_get, mock_get_role):
+        mock_project_get.return_value = self.project
+        mock_get_role.return_value = self.role
+        self.role.permissions.filter.return_value.exists.return_value = False
+
+        self.request.data = {"project": 1}
+        with patch.object(
+            GeneralPermission, "_get_action_from_request", return_value=Permission.CREATE
+        ):
+            result = self.permission.has_permission(self.request, self.view)
+            self.assertFalse(result)
+
+    def test_has_permission_with_none_action(self):
+        """
+        ...
+        """
+        with patch.object(GeneralPermission, "_get_action_from_request", return_value=None):
+            result = self.permission.has_permission(self.request, self.view)
+            self.assertFalse(result)
+
+    @patch("todo.permissions.GeneralPermission._get_role_for_user_in_project")
+    @patch("todo.permissions.Project.objects.get")
+    def test_has_permission_create_success(self, mock_project_get, mock_get_role):
+        mock_project_get.return_value = self.project
+        mock_get_role.return_value = self.role
+        self.role.permissions.filter.return_value.exists.return_value = True
+
+        self.request.data = {"project": 1}
+        with patch.object(
+            GeneralPermission, "_get_action_from_request", return_value=Permission.CREATE
+        ):
+            result = self.permission.has_permission(self.request, self.view)
+            self.assertTrue(result)
+
+    def test_has_object_permission_superuser(self):
+        self.user.is_superuser = True
+        result = self.permission.has_object_permission(self.request, self.view, self.obj)
+        self.assertTrue(result)
+
+    def test_has_object_permission_update_empty_data(self):
+        self.task.project = Mock(spec=Project)
+        self.task.project.id = 1
+
+        self.request.data = {}
+        with patch.object(
+            GeneralPermission, "_get_action_from_request", return_value=Permission.UPDATE
+        ):
+            result = self.permission.has_object_permission(self.request, self.view, self.task)
+            self.assertFalse(result)
+
+    @patch("todo.permissions.GeneralPermission._check_obj_permissions")
+    def test_has_object_permission_update_success(self, mock_check_obj_permissions):
+        mock_check_obj_permissions.side_effect = lambda u, a, o, f=None: True
+        self.request.data = {"title": "New", "description": None}
+
+        with patch.object(
+            GeneralPermission, "_get_action_from_request", return_value=Permission.UPDATE
+        ):
+            result = self.permission.has_object_permission(self.request, self.view, self.obj)
+            self.assertTrue(result)
+            mock_check_obj_permissions.assert_any_call(
+                self.user, Permission.EDIT_FIELD, self.obj, "title"
+            )
+            mock_check_obj_permissions.assert_any_call(
+                self.user, Permission.NULLIFY_FIELD, self.obj, "description"
+            )
+
+    @patch("todo.permissions.GeneralPermission._check_obj_permissions")
+    def test_has_object_permission_update_partial_fail(self, mock_check_obj_permissions):
+        mock_check_obj_permissions.side_effect = [True, False]
+        self.request.data = {"title": "New", "priority": None}
+
+        with patch.object(
+            GeneralPermission, "_get_action_from_request", return_value=Permission.UPDATE
+        ):
+            result = self.permission.has_object_permission(self.request, self.view, self.obj)
+            self.assertFalse(result)
+
+    @patch("todo.permissions.GeneralPermission._check_obj_permissions")
+    def test_has_object_permission_non_update_action(self, mock_check_obj_permissions):
+        mock_check_obj_permissions.return_value = True
+        self.request.data = {}
+
+        with patch.object(
+            GeneralPermission, "_get_action_from_request", return_value=Permission.READ
+        ):
+            result = self.permission.has_object_permission(self.request, self.view, self.obj)
+            self.assertTrue(result)
+            mock_check_obj_permissions.assert_called_once_with(
+                self.user, Permission.READ, self.obj
+            )
+
+
+class IsSafeOrSuperUserTestCase(TestCase):
+    def setUp(self):
+        self.permission = IsSafeOrSuperUser()
+
+        self.user = Mock(is_superuser=False, is_authenticated=True)
+        self.superuser = Mock(is_superuser=True, is_authenticated=True)
+        self.anonymous_user = AnonymousUser()
+
+        self.request = Mock()
+        self.view = Mock()
+
+    def test_has_permission_anonymous_user(self):
+        self.request.user = self.anonymous_user
+        result = self.permission.has_permission(self.request, self.view)
+        self.assertFalse(result)
+
+    def test_has_permission_safe_method_authenticated_user(self):
+        self.request.user = self.user
+        for method in SAFE_METHODS:
+            self.request.method = method
+            result = self.permission.has_permission(self.request, self.view)
+            self.assertTrue(result)
+
+    def test_has_permission_unsafe_method_authenticated_user(self):
+        self.request.user = self.user
+        unsafe_methods = ["POST", "PUT", "PATCH", "DELETE"]
+        for method in unsafe_methods:
+            self.request.method = method
+            result = self.permission.has_permission(self.request, self.view)
+            self.assertFalse(result)
+
+    def test_has_permission_unsafe_method_superuser(self):
+        self.request.user = self.superuser
+        unsafe_methods = ["POST", "PUT", "PATCH", "DELETE"]
+        for method in unsafe_methods:
+            self.request.method = method
+            result = self.permission.has_permission(self.request, self.view)
+            self.assertTrue(result)
+
+
+class ProjectUserPermissionTestCase(TestCase):
+    def setUp(self):
+        self.permission = ProjectUserPermission()
+
+        # Моки для зависимостей
+        self.user = Mock(is_superuser=False, is_authenticated=True)
+        self.project = Mock(spec=Project)
+        self.project_user = Mock(project=self.project)
+        self.role = Mock()
+
+        # Общие объекты
+        self.request = Mock()
+        self.view = Mock()
+        self.obj = Mock()
+
+        self.request.user = self.user
+
+    def test_has_permission_anonymous_user(self):
+        self.request.user = Mock(is_authenticated=False)
+
+        result = self.permission.has_permission(self.request, self.view)
+        self.assertFalse(result)
+
+    @patch("todo.permissions.Project.objects.get")
+    def test_has_permission_create_missing_project(self, mock_get):  # pylint: disable=W0613
+        self.request.data = {}
+        with patch.object(
+            GeneralPermission, "_get_action_from_request", return_value=Permission.CREATE
+        ):
+            with self.assertRaises(ValidationError) as cm:
+                self.permission.has_permission(self.request, self.view)
+            self.assertIn("This field is required", str(cm.exception))
+
+    @patch("todo.permissions.Project.objects.get")
+    def test_has_permission_create_invalid_project(self, mock_get):
+        mock_get.side_effect = Project.DoesNotExist
+
+        self.request.data = {"project": 999}
+        with patch.object(
+            GeneralPermission, "_get_action_from_request", return_value=Permission.CREATE
+        ):
+            result = self.permission.has_permission(self.request, self.view)
+            self.assertFalse(result)
+
+    @patch("todo.permissions.GeneralPermission._get_role_for_user_in_project")
+    @patch("todo.permissions.Project.objects.get")
+    def test_has_permission_create_no_permission(self, mock_project_get, mock_get_role):
+        mock_project_get.return_value = self.project
+        mock_get_role.return_value = self.role
+        self.role.permissions.filter.return_value.exists.return_value = False
+
+        self.request.data = {"project": 1}
+        with patch.object(
+            GeneralPermission, "_get_action_from_request", return_value=Permission.CREATE
+        ):
+            result = self.permission.has_permission(self.request, self.view)
+            self.assertFalse(result)
+
+    @patch("todo.permissions.GeneralPermission._get_role_for_user_in_project")
+    @patch("todo.permissions.Project.objects.get")
+    def test_has_permission_create_success(self, mock_project_get, mock_get_role):
+        mock_project_get.return_value = self.project
+        mock_get_role.return_value = self.role
+        self.role.permissions.filter.return_value.exists.return_value = True
+
+        self.request.data = {"project": 1}
+        with patch.object(
+            GeneralPermission, "_get_action_from_request", return_value=Permission.CREATE
+        ):
+            result = self.permission.has_permission(self.request, self.view)
+            self.assertTrue(result)
+
+    def test_has_object_permission_superuser(self):
+        self.user.is_superuser = True
+        result = self.permission.has_object_permission(self.request, self.view, self.obj)
+        self.assertTrue(result)
+
+    def test_has_object_permission_update_empty_data(self):
+        self.request.data = {}
+        with patch.object(
+            GeneralPermission, "_get_action_from_request", return_value=Permission.UPDATE
+        ):
+            result = self.permission.has_object_permission(self.request, self.view, self.obj)
+            self.assertFalse(result)
+
+    @patch("todo.permissions.GeneralPermission._check_obj_permissions")
+    def test_has_object_permission_update_success(self, mock_check_obj_permissions):
+        mock_check_obj_permissions.side_effect = lambda u, a, o, f=None: True
+        self.request.data = {"role": "new_role", "status": None}
+
+        with patch.object(
+            GeneralPermission, "_get_action_from_request", return_value=Permission.UPDATE
+        ):
+            result = self.permission.has_object_permission(self.request, self.view, self.obj)
+            self.assertTrue(result)
+            mock_check_obj_permissions.assert_any_call(
+                self.user, Permission.EDIT_FIELD, self.obj, "role"
+            )
+            mock_check_obj_permissions.assert_any_call(
+                self.user, Permission.NULLIFY_FIELD, self.obj, "status"
+            )
+
+    @patch("todo.permissions.GeneralPermission._check_obj_permissions")
+    def test_has_object_permission_update_partial_fail(self, mock_check_obj_permissions):
+        mock_check_obj_permissions.side_effect = [
+            True,
+            False,
+        ]  # Первое поле разрешено, второе - нет
+        self.request.data = {"role": "new_role", "status": None}
+
+        with patch.object(
+            GeneralPermission, "_get_action_from_request", return_value=Permission.UPDATE
+        ):
+            result = self.permission.has_object_permission(self.request, self.view, self.obj)
+            self.assertFalse(result)
+
+    @patch("todo.permissions.GeneralPermission._check_obj_permissions")
+    def test_has_object_permission_non_update_action(self, mock_check_obj_permissions):
+        mock_check_obj_permissions.return_value = True
+        self.request.data = {}
+
+        with patch.object(
+            GeneralPermission, "_get_action_from_request", return_value=Permission.READ
+        ):
+            result = self.permission.has_object_permission(self.request, self.view, self.obj)
+            self.assertTrue(result)
+            mock_check_obj_permissions.assert_called_once_with(
+                self.user, Permission.READ, self.obj
+            )
+
+
+class UserPermissionTestCase(TestCase):
+    def setUp(self):
+        # Создаем экземпляр разрешения
+        self.permission = UserPermission()
+
+        # Моки для зависимостей
+        self.user = Mock(is_superuser=False, is_authenticated=True)
+        self.superuser = Mock(is_superuser=True, is_authenticated=True)
+
+        # Общие объекты
+        self.request = Mock()
+        self.view = Mock()
+
+    def test_has_object_permission_superuser_safe_method(self):
+        self.request.user = self.superuser
+        for method in SAFE_METHODS:
+            self.request.method = method
+            result = self.permission.has_object_permission(self.request, self.view, self.user)
+            self.assertTrue(result)
+
+    def test_has_object_permission_superuser_unsafe_method(self):
+        self.request.user = self.superuser
+        unsafe_methods = ["POST", "PUT", "PATCH", "DELETE"]
+        for method in unsafe_methods:
+            self.request.method = method
+            result = self.permission.has_object_permission(self.request, self.view, self.user)
+            self.assertFalse(result)
+
+    def test_has_object_permission_user_own_object(self):
+        self.request.user = self.user
+        result = self.permission.has_object_permission(self.request, self.view, self.user)
+        self.assertTrue(result)
+
+    def test_has_object_permission_user_other_object(self):
+        other_user = Mock(is_superuser=False, is_authenticated=True)
+        self.request.user = self.user
+        result = self.permission.has_object_permission(self.request, self.view, other_user)
+        self.assertFalse(result)
