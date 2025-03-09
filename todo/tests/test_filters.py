@@ -14,9 +14,7 @@ class TaskTitleFilterBackendTestCase(TestCase):
         self.view = Mock()
 
     def test_filter_queryset_with_title(self):
-        """
-        ...
-        """
+        """Test title filter applies case-insensitive contains lookup."""
 
         request = Mock()
         request.query_params.get.return_value = "test"
@@ -37,9 +35,7 @@ class TaskStatusFilterBackendTestCase(TestCase):
         self.view = Mock()
 
     def test_filter_queryset_with_status(self):
-        """
-        ...
-        """
+        """Test status filter applies exact match lookup."""
         request = Mock()
         request.query_params.get.return_value = "completed"
 

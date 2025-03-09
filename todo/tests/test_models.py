@@ -24,9 +24,7 @@ from todo.models import (
 @pytest.mark.django_db
 class TestUserModel:
     def test_user_creation(self):
-        """
-        ...
-        """
+        """Test successful user creation with valid data and check UUID generation."""
         user_class = get_user_model()
         user = user_class.objects.create_user(
             username="testuser", email="test@example.com", password="12345"
@@ -39,9 +37,7 @@ class TestUserModel:
         assert user.date_joined <= now()
 
     def test_unique_username(self):
-        """
-        ...
-        """
+        """Test username uniqueness constraint during user creation."""
         user_class = get_user_model()
         user_class.objects.create_user(
             username="testuser", email="test1@example.com", password="12345"
@@ -52,9 +48,7 @@ class TestUserModel:
             )
 
     def test_unique_email(self):
-        """
-        ...
-        """
+        """Test email uniqueness constraint during user creation."""
         user_class = get_user_model()
         user_class.objects.create_user(
             username="testuser1", email="test@example.com", password="12345"
@@ -65,9 +59,7 @@ class TestUserModel:
             )
 
     def test_avatar_url_optional(self):
-        """
-        ...
-        """
+        """Verify avatar URL field allows NULL values by default."""
         user_class = get_user_model()
         user = user_class.objects.create_user(
             username="testuser", email="test@example.com", password="12345"
@@ -75,9 +67,7 @@ class TestUserModel:
         assert user.avatar_url is None
 
     def test_str_representation(self):
-        """
-        ...
-        """
+        """Check __str__ returns correct user identifier format."""
         user_class = get_user_model()
         user = user_class.objects.create_user(
             username="testuser", email="test@example.com", password="12345"
@@ -85,9 +75,7 @@ class TestUserModel:
         assert str(user) == "User: testuser test@example.com"
 
     def test_ordering(self):
-        """
-        ...
-        """
+        """Verify default queryset ordering by latest first."""
         user_class = get_user_model()
         user1 = user_class.objects.create_user(
             username="user1", email="user1@example.com", password="12345"
@@ -103,9 +91,7 @@ class TestUserModel:
 @pytest.mark.django_db
 class TestProjectModel:
     def test_project_creation(self):
-        """
-        ...
-        """
+        """Test basic project instance creation with required fields."""
         project = Project.objects.create(name="Test Project")
         assert project.name == "Test Project"
         assert isinstance(project.id, UUID)
@@ -117,9 +103,7 @@ class TestProjectModel:
         assert project.updated_at >= project.created_at
 
     def test_optional_fields(self):
-        """
-        ...
-        """
+        """Verify optional fields (description, logo) are properly stored."""
         project = Project.objects.create(
             name="Test Project",
             description="This is a test project",
@@ -129,16 +113,12 @@ class TestProjectModel:
         assert project.logo_url == "https://example.com/logo.png"
 
     def test_str_representation(self):
-        """
-        ...
-        """
+        """Check __str__ returns correct project identifier format."""
         project = Project.objects.create(name="Test Project")
         assert str(project) == "Project: Test Project"
 
     def test_ordering(self):
-        """
-        ...
-        """
+        """Verify default queryset ordering by latest first."""
         project1 = Project.objects.create(name="Project 1")
         project2 = Project.objects.create(name="Project 2")
         projects = Project.objects.all()
@@ -146,9 +126,7 @@ class TestProjectModel:
         assert projects[1] == project1
 
     def test_updated_at_on_save(self):
-        """
-        ...
-        """
+        """Check updated_at field auto-updates on model changes."""
         project = Project.objects.create(name="Test Project")
         initial_updated_at = project.updated_at
 
@@ -161,9 +139,7 @@ class TestProjectModel:
 @pytest.mark.django_db
 class TestProjectUserModel:
     def test_project_user_creation(self):
-        """
-        ...
-        """
+        """Test successful creation of project-user relationship with all fields."""
         user_class = get_user_model()
         user = user_class.objects.create_user(
             username="user1", email="user1@example.com", password="12345"
@@ -184,9 +160,7 @@ class TestProjectUserModel:
         assert project_user.joined_at <= now()
 
     def test_unique_constraint(self):
-        """
-        ...
-        """
+        """Verify uniqueness constraint for project-user relationships."""
         user_class = get_user_model()
         user = user_class.objects.create_user(
             username="user1", email="user1@example.com", password="12345"
@@ -200,9 +174,7 @@ class TestProjectUserModel:
             ProjectUser.objects.create(project=project, user=user, role=role)
 
     def test_str_representation(self):
-        """
-        ...
-        """
+        """Check __str__ returns detailed project-user relationship info."""
         user_class = get_user_model()
         user = user_class.objects.create_user(
             username="user1", email="user1@example.com", password="12345"
@@ -221,9 +193,7 @@ class TestProjectUserModel:
         assert str(project_user) == expected_str
 
     def test_ordering(self):
-        """
-        ...
-        """
+        """Verify default queryset ordering by latest first."""
         user_class = get_user_model()
         user1 = user_class.objects.create_user(
             username="user1", email="user1@example.com", password="12345"
@@ -242,9 +212,7 @@ class TestProjectUserModel:
         assert project_users[1] == project_user1
 
     def test_default_is_creator(self):
-        """
-        ...
-        """
+        """Check is_creator field defaults to False when not specified."""
         user_class = get_user_model()
         user = user_class.objects.create_user(
             username="user1", email="user1@example.com", password="12345"
@@ -256,9 +224,7 @@ class TestProjectUserModel:
         assert project_user.is_creator is False
 
     def test_relationships(self):
-        """
-        ...
-        """
+        """Verify bidirectional relationships between User/Project/ProjectUser."""
         user_class = get_user_model()
         user = user_class.objects.create_user(
             username="user1", email="user1@example.com", password="12345"
@@ -279,9 +245,7 @@ class TestProjectUserModel:
 @pytest.mark.django_db
 class TestTaskModel:
     def test_task_creation(self):
-        """
-        ...
-        """
+        """Test basic task creation with required fields and default statuses."""
         user_class = get_user_model()
         user = user_class.objects.create_user(
             username="user1", email="user1@example.com", password="12345"
@@ -306,9 +270,7 @@ class TestTaskModel:
         assert task.updated_at >= task.created_at
 
     def test_str_representation(self):
-        """
-        ...
-        """
+        """Check __str__ returns correct task identifier format."""
         user_class = get_user_model()
         user = user_class.objects.create_user(
             username="user1", email="user1@example.com", password="12345"
@@ -319,9 +281,7 @@ class TestTaskModel:
         assert str(task) == "Task: Test Task"
 
     def test_ordering(self):
-        """
-        ...
-        """
+        """Verify default queryset ordering by latest first."""
         user_class = get_user_model()
         user = user_class.objects.create_user(
             username="user1", email="user1@example.com", password="12345"
@@ -336,9 +296,7 @@ class TestTaskModel:
         assert tasks[1] == task1
 
     def test_updated_at_on_save(self):
-        """
-        ...
-        """
+        """Check updated_at field auto-updates on task modification."""
         user_class = get_user_model()
         user = user_class.objects.create_user(
             username="user1", email="user1@example.com", password="12345"
@@ -354,9 +312,7 @@ class TestTaskModel:
         assert task.updated_at > initial_updated_at
 
     def test_performers_and_subscribers_relationships(self):
-        """
-        ...
-        """
+        """Verify task-performer and task-subscriber many-to-many relationships."""
         user_class = get_user_model()
         user1 = user_class.objects.create_user(
             username="user1", email="user1@example.com", password="12345"
@@ -381,9 +337,7 @@ class TestTaskModel:
         assert user2 in task.subscribers.all()
 
     def test_unique_constraints_in_task_assignment(self):
-        """
-        ...
-        """
+        """Test uniqueness constraint for task-performer assignments."""
         user_class = get_user_model()
         user = user_class.objects.create_user(
             username="user1", email="user1@example.com", password="12345"
@@ -397,9 +351,7 @@ class TestTaskModel:
             TaskAssignment.objects.create(task=task, user=user)
 
     def test_unique_constraints_in_task_subscription(self):
-        """
-        ...
-        """
+        """Test uniqueness constraint for task-subscriber relationships."""
         user_class = get_user_model()
         user = user_class.objects.create_user(
             username="user1", email="user1@example.com", password="12345"
@@ -416,9 +368,7 @@ class TestTaskModel:
 @pytest.mark.django_db
 class TestTaskAssignmentModel:
     def test_task_assignment_creation(self):
-        """
-        ...
-        """
+        """Test creation of task-performer assignment with timestamp validation."""
         user_class = get_user_model()
         user = user_class.objects.create_user(
             username="user1", email="user1@example.com", password="12345"
@@ -434,9 +384,7 @@ class TestTaskAssignmentModel:
         assert assignment.assigned_at <= now()
 
     def test_str_representation(self):
-        """
-        ...
-        """
+        """Check __str__ returns correct task-assignment identifier format."""
         user_class = get_user_model()
         user = user_class.objects.create_user(
             username="user1", email="user1@example.com", password="12345"
@@ -451,9 +399,7 @@ class TestTaskAssignmentModel:
 @pytest.mark.django_db
 class TestTaskSubscriptionModel:
     def test_task_subscription_creation(self):
-        """
-        ...
-        """
+        """Test creation of task-subscriber relationship with validity checks."""
         user_class = get_user_model()
         user = user_class.objects.create_user(
             username="user1", email="user1@example.com", password="12345"
@@ -467,9 +413,7 @@ class TestTaskSubscriptionModel:
         assert subscription.user == user
 
     def test_str_representation(self):
-        """
-        ...
-        """
+        """Check __str__ returns correct task-subscription identifier format."""
         user_class = get_user_model()
         user = user_class.objects.create_user(
             username="user1", email="user1@example.com", password="12345"
@@ -484,9 +428,7 @@ class TestTaskSubscriptionModel:
 @pytest.mark.django_db
 class TestNotificationModel:
     def test_notification_creation(self):
-        """
-        ...
-        """
+        """Test basic notification creation with default status values."""
         user_class = get_user_model()
         user = user_class.objects.create_user(
             username="user1", email="user1@example.com", password="12345"
@@ -507,9 +449,7 @@ class TestNotificationModel:
         assert notification.sent_at <= now()
 
     def test_str_representation(self):
-        """
-        ...
-        """
+        """Check __str__ returns correct notification identifier format."""
         user_class = get_user_model()
         user = user_class.objects.create_user(
             username="user1", email="user1@example.com", password="12345"
@@ -524,9 +464,7 @@ class TestNotificationModel:
         assert str(notification) == expected_str
 
     def test_ordering(self):
-        """
-        ...
-        """
+        """Verify default queryset ordering by latest first."""
         user_class = get_user_model()
         user = user_class.objects.create_user(
             username="user1", email="user1@example.com", password="12345"
@@ -547,9 +485,7 @@ class TestNotificationModel:
         assert notifications[1] == notification1
 
     def test_default_is_sent(self):
-        """
-        ...
-        """
+        """Check is_sent field defaults to False on creation."""
         user_class = get_user_model()
         user = user_class.objects.create_user(
             username="user1", email="user1@example.com", password="12345"
@@ -563,9 +499,7 @@ class TestNotificationModel:
         assert notification.is_sent is False
 
     def test_relationships(self):
-        """
-        ...
-        """
+        """Verify bidirectional relationships between User/Task/Notification."""
         user_class = get_user_model()
         user = user_class.objects.create_user(
             username="user1", email="user1@example.com", password="12345"
@@ -587,9 +521,7 @@ class TestNotificationModel:
 @pytest.mark.django_db
 class TestInvitationModel:
     def test_invitation_creation(self):
-        """
-        ...
-        """
+        """Test invitation creation with all required fields and defaults."""
         user_class = get_user_model()
         invited_by = user_class.objects.create_user(
             username="inviter", email="inviter@example.com", password="12345"
@@ -621,9 +553,7 @@ class TestInvitationModel:
         assert invitation.created_at <= now()
 
     def test_str_representation(self):
-        """
-        ...
-        """
+        """Check __str__ returns detailed invitation information format."""
         user_class = get_user_model()
         invited_by = user_class.objects.create_user(
             username="inviter", email="inviter@example.com", password="12345"
@@ -649,9 +579,7 @@ class TestInvitationModel:
         assert str(invitation) == expected_str
 
     def test_ordering(self):
-        """
-        ...
-        """
+        """Verify default queryset ordering by latest first."""
         user_class = get_user_model()
         invited_by = user_class.objects.create_user(
             username="inviter", email="inviter@example.com", password="12345"
@@ -687,9 +615,7 @@ class TestInvitationModel:
         assert invitations[1] == invitation1
 
     def test_default_accepted(self):
-        """
-        ...
-        """
+        """Check accepted field defaults to False on creation."""
         user_class = get_user_model()
         invited_by = user_class.objects.create_user(
             username="inviter", email="inviter@example.com", password="12345"
@@ -711,9 +637,7 @@ class TestInvitationModel:
         assert invitation.accepted is False
 
     def test_relationships(self):
-        """
-        ...
-        """
+        """Verify bidirectional relationships between Invitation/Project/Users."""
         user_class = get_user_model()
         invited_by = user_class.objects.create_user(
             username="inviter", email="inviter@example.com", password="12345"
@@ -743,9 +667,7 @@ class TestInvitationModel:
         assert invitation in invited_user.received_invitations.all()
 
     def test_expiration(self):
-        """
-        ...
-        """
+        """Verify invitation expiration timestamp validation logic."""
         user_class = get_user_model()
         invited_by = user_class.objects.create_user(
             username="inviter", email="inviter@example.com", password="12345"
@@ -770,9 +692,7 @@ class TestInvitationModel:
 @pytest.mark.django_db
 class TestAttachmentModel:
     def test_attachment_creation(self):
-        """
-        ...
-        """
+        """Test basic attachment creation with required fields validation."""
         user_class = get_user_model()
         user = user_class.objects.create_user(
             username="user1", email="user1@example.com", password="12345"
@@ -785,9 +705,7 @@ class TestAttachmentModel:
         assert attachment.file_url == "https://example.com/file.pdf"
 
     def test_unique_constraint(self):
-        """
-        ...
-        """
+        """Verify uniqueness constraint for task-attachment relationships."""
         user_class = get_user_model()
         user = user_class.objects.create_user(
             username="user1", email="user1@example.com", password="12345"
@@ -799,16 +717,12 @@ class TestAttachmentModel:
             Attachment.objects.create(task=task, file_url="https://example.com/file2.pdf")
 
     def test_required_fields(self):
-        """
-        ...
-        """
+        """Test mandatory fields validation during attachment creation."""
         with pytest.raises(IntegrityError):
             Attachment.objects.create()
 
     def test_str_representation(self):
-        """
-        ...
-        """
+        """Check __str__ returns correct attachment identifier format."""
         user_class = get_user_model()
         user = user_class.objects.create_user(
             username="user1", email="user1@example.com", password="12345"
@@ -819,9 +733,7 @@ class TestAttachmentModel:
         assert str(attachment) == "Attachment: to Test Task"
 
     def test_related_name(self):
-        """
-        ...
-        """
+        """Verify related_name configuration for task-attachment relationship."""
         user_class = get_user_model()
         user = user_class.objects.create_user(
             username="user1", email="user1@example.com", password="12345"
@@ -835,26 +747,20 @@ class TestAttachmentModel:
 @pytest.mark.django_db
 class TestRoleModel:
     def test_role_creation(self):
-        """
-        ...
-        """
+        """Test basic role creation with empty permissions set."""
         role = Role.objects.create(name="Admin")
         assert isinstance(role.id, UUID)
         assert role.name == "Admin"
         assert role.permissions.count() == 0
 
     def test_unique_name_constraint(self):
-        """
-        ...
-        """
+        """Verify role name uniqueness constraint enforcement."""
         Role.objects.create(name="Admin")
         with pytest.raises(IntegrityError):
             Role.objects.create(name="Admin")
 
     def test_permissions_relationship(self):
-        """
-        ...
-        """
+        """Test adding/removing permissions to role via through model."""
         role = Role.objects.create(name="Editor")
         permission1 = Permission.objects.get(action=Permission.READ, target_model="task")
         permission2 = Permission.objects.get(action=Permission.UPDATE, target_model="project")
@@ -865,33 +771,25 @@ class TestRoleModel:
         assert permission2 in role.permissions.all()
 
     def test_str_representation(self):
-        """
-        ...
-        """
+        """Check __str__ returns correct role identifier format."""
         role = Role.objects.create(name="Viewer")
         assert str(role) == "Role: Viewer"
 
     def test_related_name(self):
-        """
-        ...
-        """
+        """Verify related_name configuration for role-permission relationship."""
         role = Role.objects.create(name="Manager")
         permission = Permission.objects.get(action=Permission.CREATE, target_model="user")
         RolePermission.objects.create(role=role, permission=permission)
         assert role in permission.roles.all()
 
     def test_empty_permissions(self):
-        """
-        ...
-        """
+        """Test role behavior when no permissions are assigned."""
         role = Role.objects.create(name="Guest")
         assert role.permissions.count() == 0
         assert not list(role.permissions.all())
 
     def test_remove_permission(self):
-        """
-        ...
-        """
+        """Verify permission removal from role via through model deletion."""
         role = Role.objects.create(name="Moderator")
         permission = Permission.objects.create(action=Permission.DELETE, target_model="comment")
         rp = RolePermission.objects.create(role=role, permission=permission)
@@ -903,9 +801,7 @@ class TestRoleModel:
 @pytest.mark.django_db
 class TestPermissionModel:
     def test_validation_errors(self):
-        """
-        ...
-        """
+        """Test field validation for permission model constraints."""
         with pytest.raises(ValidationError) as e:
             permission = Permission(action=Permission.EDIT_FIELD, target_model="task")
             permission.clean()
@@ -919,9 +815,7 @@ class TestPermissionModel:
         assert "Field name must not be specified" in str(e.value)
 
     def test_str_representation(self):
-        """
-        ...
-        """
+        """Check __str__ returns correct permission identifier format."""
         permission1 = Permission.objects.get(action=Permission.UPDATE, target_model="task")
         permission2 = Permission.objects.get(
             action=Permission.EDIT_FIELD, target_model="project", field_name="name"
@@ -930,9 +824,7 @@ class TestPermissionModel:
         assert str(permission2) == "Permission: Edit Field project name"
 
     def test_save_method_calls_clean(self):
-        """
-        ...
-        """
+        """Verify save() method triggers full_clean() validation."""
         with pytest.raises(ValidationError):
             Permission.objects.create(action=Permission.NULLIFY_FIELD, target_model="user")
 
@@ -940,9 +832,7 @@ class TestPermissionModel:
 @pytest.mark.django_db
 class TestRolePermissionModel:
     def test_role_permission_creation(self):
-        """
-        ...
-        """
+        """Test creation of role-permission relationship via through model."""
         role = Role.objects.create(name="Editor")
         permission = Permission.objects.get(action=Permission.UPDATE, target_model="task")
         rp = RolePermission.objects.create(role=role, permission=permission)
@@ -951,9 +841,7 @@ class TestRolePermissionModel:
         assert rp.permission == permission
 
     def test_unique_constraint(self):
-        """
-        ...
-        """
+        """Verify uniqueness constraint for role-permission assignments."""
         role = Role.objects.create(name="Admin")
         permission = Permission.objects.get(action=Permission.CREATE, target_model="project")
         RolePermission.objects.create(role=role, permission=permission)
@@ -961,18 +849,14 @@ class TestRolePermissionModel:
             RolePermission.objects.create(role=role, permission=permission)
 
     def test_str_representation(self):
-        """
-        ...
-        """
+        """Check __str__ returns correct role-permission identifier format."""
         role = Role.objects.create(name="Viewer")
         permission = Permission.objects.get(action=Permission.READ, target_model="task")
         rp = RolePermission.objects.create(role=role, permission=permission)
         assert str(rp) == f"RolePermission: {role.name} - {permission}"
 
     def test_related_name(self):
-        """
-        ...
-        """
+        """Verify related_name configuration for role-permission relationship."""
         role = Role.objects.create(name="Manager")
         permission1 = Permission.objects.get(action=Permission.CREATE, target_model="user")
         permission2 = Permission.objects.get(action=Permission.DELETE, target_model="user")
@@ -984,9 +868,7 @@ class TestRolePermissionModel:
         assert permission2 in role.permissions.all()
 
     def test_cascade_delete(self):
-        """
-        ...
-        """
+        """Test cascade deletion behavior for role-permission relationships."""
         role = Role.objects.create(name="Tester")
         permission = Permission.objects.get(action=Permission.READ, target_model="task")
         rp = RolePermission.objects.create(role=role, permission=permission)
@@ -1001,8 +883,6 @@ class TestRolePermissionModel:
         assert not RolePermission.objects.filter(id=rp.id).exists()
 
     def test_required_fields(self):
-        """
-        ...
-        """
+        """Test mandatory fields validation during role-permission creation."""
         with pytest.raises(IntegrityError):
             RolePermission.objects.create()

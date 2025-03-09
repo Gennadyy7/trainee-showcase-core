@@ -40,9 +40,7 @@ class TestProjectSerializer:
         ],
     )
     def test_serialization(self, input_data, expected_output):
-        """
-        ...
-        """
+        """Test project serialization with minimal and full input data scenarios."""
         mock_project = MagicMock()
         mock_project.id = "mocked-uuid"
         mock_project.name = input_data.get("name")
@@ -81,9 +79,7 @@ class TestRoleSerializer:
         ],
     )
     def test_serialization(self, input_data, expected_output):
-        """
-        ...
-        """
+        """Test role serialization including permission handling for different configurations."""
         mock_role = MagicMock()
         mock_role.id = "mocked-uuid"
         mock_role.name = input_data.get("name")
@@ -100,9 +96,7 @@ class TestRoleSerializer:
     @patch("todo.models.Role.objects.create")
     @patch("todo.serializers.RoleSerializer.run_validation")
     def test_create_method(self, mock_validate, mock_create):
-        """
-        ...
-        """
+        """Test role creation through serializer with valid data and permission assignment."""
         mock_role = MagicMock()
         mock_role.id = "mocked-uuid"
         mock_role.name = "New Role"
@@ -124,9 +118,7 @@ class TestRoleSerializer:
         assert role.name == "New Role"
 
     def test_update_method(self):
-        """
-        ...
-        """
+        """Test role update process including permission reassignment and save behavior."""
         mock_role = MagicMock()
         mock_role.id = "mocked-uuid"
         mock_role.name = "Old Role"
@@ -152,9 +144,7 @@ class TestProjectUserSerializer:
     @patch("todo.models.ProjectUser.objects.create")
     @patch("todo.serializers.ProjectUserSerializer.run_validation")
     def test_create_method(self, mock_validate, mock_create):
-        """
-        ...
-        """
+        """Test ProjectUser creation via serializer with default values and validation flow."""
         mock_project_user = MagicMock()
         mock_project_user.id = "mocked-uuid"
         mock_project_user.user = "mocked-user"
