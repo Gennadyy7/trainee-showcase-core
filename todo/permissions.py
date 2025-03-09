@@ -11,6 +11,7 @@ class GeneralPermission(BasePermission):
 
     @staticmethod
     def _get_action_from_request(request):
+        """Map HTTP request method to corresponding permission action type."""
         method = request.method.lower()
         mapping = {
             "get": Permission.READ,
@@ -25,10 +26,19 @@ class GeneralPermission(BasePermission):
 
     @staticmethod
     def _is_anonymous_user(user):
+        """Check if user is anonymous (not authenticated)."""
         return isinstance(user, AnonymousUser)
 
     @staticmethod
     def _check_obj_permissions(user, action, obj, field_name=None):
+        """
+        Verify user permissions for specific object actions.
+
+        Checks:
+        - Field-specific permissions for EDIT_FIELD/NULLIFY_FIELD actions
+        - Role existence in project context
+        - Permission existence in role's permission set
+        """
         if field_name and action not in Permission.FIELD_ACTIONS:
             return False
         try:
@@ -52,6 +62,7 @@ class GeneralPermission(BasePermission):
 
     @staticmethod
     def _get_role_for_user_in_project(user, project):
+        """Retrieve user's role in given project or return None if not found."""
         try:
             project_user = ProjectUser.objects.get(project=project, user=user)
             return project_user.role
@@ -61,9 +72,7 @@ class GeneralPermission(BasePermission):
 
 class ProjectPermission(GeneralPermission):
     def has_permission(self, request, view):  # pylint: disable=W0613
-        """
-        ...
-        """
+        """Check global permissions for project-related actions."""
         user = request.user
         if not user.is_authenticated:
             return False
@@ -75,9 +84,7 @@ class ProjectPermission(GeneralPermission):
         return True
 
     def has_object_permission(self, request, view, obj):  # pylint: disable=W0613
-        """
-        ...
-        """
+        """Check object-level permissions for project instances."""
         user = request.user
         if user.is_superuser:
             return True
@@ -103,9 +110,7 @@ class ProjectPermission(GeneralPermission):
 
 class TaskPermission(GeneralPermission):
     def has_permission(self, request, view):  # pylint: disable=W0613
-        """
-        ...
-        """
+        """Check global permissions for task-related actions."""
         user = request.user
         if not user.is_authenticated:
             return False
@@ -130,9 +135,7 @@ class TaskPermission(GeneralPermission):
         return True
 
     def has_object_permission(self, request, view, obj):  # pylint: disable=W0613
-        """
-        ...
-        """
+        """Check object-level permissions for task instances."""
         user = request.user
         if user.is_superuser:
             return True
@@ -156,9 +159,7 @@ class TaskPermission(GeneralPermission):
 
 class IsSafeOrSuperUser(BasePermission):
     def has_permission(self, request, view):  # pylint: disable=W0613
-        """
-        ...
-        """
+        """Check if request is safe or made by superuser."""
         user = request.user
         if isinstance(user, AnonymousUser):
             return False
@@ -169,9 +170,7 @@ class IsSafeOrSuperUser(BasePermission):
 
 class ProjectUserPermission(GeneralPermission):
     def has_permission(self, request, view):  # pylint: disable=W0613
-        """
-        ...
-        """
+        """Check global permissions for project user management actions."""
         user = request.user
         if isinstance(user, AnonymousUser):
             return False
@@ -196,9 +195,7 @@ class ProjectUserPermission(GeneralPermission):
         return True
 
     def has_object_permission(self, request, view, obj):  # pylint: disable=W0613
-        """
-        ...
-        """
+        """Check object-level permissions for project user instances."""
         user = request.user
         if user.is_superuser:
             return True
@@ -222,9 +219,7 @@ class ProjectUserPermission(GeneralPermission):
 
 class UserPermission(BasePermission):
     def has_object_permission(self, request, view, obj):  # pylint: disable=W0613
-        """
-        ...
-        """
+        """Check if user can access the requested user object."""
         user = request.user
         if user.is_superuser and request.method in permissions.SAFE_METHODS:
             return True

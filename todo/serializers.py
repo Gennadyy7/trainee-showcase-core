@@ -28,18 +28,12 @@ class RoleSerializer(serializers.ModelSerializer):
         fields = ["id", "name", "permissions"]
 
     def create(self, validated_data):
-        """
-        ...
-        """
-        # permissions = validated_data.pop("permissions", [])
+        """Create a new Role instance with validated data."""
         role = Role.objects.create(**validated_data)
-        # role.permissions.set(permissions)
         return role
 
     def update(self, instance, validated_data):
-        """
-        ...
-        """
+        """Update role instance with new name and permissions."""
         permissions = validated_data.pop("permission_ids", [])
         instance.name = validated_data.get("name", instance.name)
         instance.permissions.set(permissions)
@@ -54,9 +48,7 @@ class ProjectUserSerializer(serializers.ModelSerializer):
         read_only_fields = ["is_creator"]
 
     def create(self, validated_data):
-        """
-        ...
-        """
+        """Create ProjectUser instance with default is_creator=False."""
         project_user = ProjectUser.objects.create(
             is_creator=False,
             **validated_data,
