@@ -68,6 +68,8 @@ jobs:
     needs: lint
     runs-on: ubuntu-latest
     name: Run tests
+    env:
+      SECRET_KEY: '${{ secrets.SECRET_KEY }}'
     steps:
       - name: Checkout code
         uses: actions/checkout@v3
@@ -84,10 +86,6 @@ jobs:
       - name: Install dependencies
         run: |
           poetry install
-      - name: Load environment variables
-        run: echo ".env loaded"
-        env:
-          SECRET_KEY: '${{ secrets.SECRET_KEY }}'
       - name: Run tests
         run: poetry run pytest todo/tests.py
   build:
