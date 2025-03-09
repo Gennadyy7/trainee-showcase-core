@@ -52,7 +52,7 @@ jobs:
           MY_VAR: '${{ secrets.MY_VAR }}'
       - name: Run linters
         run: |
-          poetry run flake8 --config=.flake8 .
+          poetry run flake8 --config=flake8.ini .
           poetry run mypy .
           poetry run isort .
           poetry run black .
