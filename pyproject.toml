@@ -53,7 +53,6 @@ line-length = 99
 
 [tool.flake8]
 max-line-length = 99
-exclude = ["todo/models.py"]
 
 [tool.isort]
 profile = "black"

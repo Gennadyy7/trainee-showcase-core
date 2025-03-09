@@ -9,6 +9,21 @@ name: CI
       - master
       - develop
 jobs:
+  flake8-lint:
+    runs-on: ubuntu-latest
+    name: Lint
+    steps:
+      - name: Check out source repository
+        uses: actions/checkout@v4
+      - name: Set up Python environment
+        uses: actions/setup-python@v4
+        with:
+          python-version: 3.12.3
+      - name: flake8 Lint
+        uses: py-actions/flake8@v2
+        with:
+          exclude: "todo/models.py"
+          path: "."
   lint:
     runs-on: ubuntu-latest
     name: Linting and Formatting
@@ -46,7 +61,6 @@ jobs:
           MY_VAR: '${{ secrets.MY_VAR }}'
       - name: Run linters
         run: |
-          poetry run flake8 .
           poetry run mypy .
           poetry run isort .
           poetry run black .
