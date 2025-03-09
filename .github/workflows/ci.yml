@@ -93,7 +93,7 @@ jobs:
         run: |
           poetry install
       - name: Run tests
-        run: poetry run pytest todo/tests.py
+        run: poetry run pytest todo/tests_file.py
   build:
     needs: test
     runs-on: ubuntu-latest
