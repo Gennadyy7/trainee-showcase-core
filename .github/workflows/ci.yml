@@ -87,7 +87,7 @@ jobs:
       - name: Load environment variables
         run: echo ".env loaded"
         env:
-          MY_VAR: '${{ secrets.MY_VAR }}'
+          SECRET_KEY: ${{ secrets.SECRET_KEY }}
       - name: Run tests
         run: poetry run pytest todo/tests.py
   build:
