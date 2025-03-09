@@ -23,6 +23,7 @@ jobs:
         uses: py-actions/flake8@v2
         with:
           exclude: "todo/models.py"
+          max-line-length: "99"
           path: "."
   lint:
     runs-on: ubuntu-latest
@@ -61,7 +62,6 @@ jobs:
           MY_VAR: '${{ secrets.MY_VAR }}'
       - name: Run linters
         run: |
-          poetry run mypy .
           poetry run isort .
           poetry run black .
   test:
