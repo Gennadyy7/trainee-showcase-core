@@ -1,9 +1,10 @@
+from datetime import timedelta
 from uuid import UUID
 
 import pytest
 from django.contrib.auth import get_user_model
 from django.db import IntegrityError
-from django.utils.timezone import now, timedelta
+from django.utils.timezone import now
 from rest_framework.exceptions import ValidationError
 
 from todo.models import (
