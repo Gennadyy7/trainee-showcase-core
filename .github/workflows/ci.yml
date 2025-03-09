@@ -70,6 +70,7 @@ jobs:
     name: Run tests
     env:
       SECRET_KEY: '${{ secrets.SECRET_KEY }}'
+      DB_ENGINE: '${{ secrets.DB_ENGINE }}'
     steps:
       - name: Checkout code
         uses: actions/checkout@v3
