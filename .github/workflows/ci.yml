@@ -46,7 +46,7 @@ jobs:
           MY_VAR: '${{ secrets.MY_VAR }}'
       - name: Run linters
         run: |
-          poetry run flake8 . --exclude=./todo/models.py
+          poetry run flake8 .
           poetry run mypy .
           poetry run isort .
           poetry run black .
