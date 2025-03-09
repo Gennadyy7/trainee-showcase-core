@@ -1,7 +1,6 @@
 from django.contrib.auth import get_user_model
 from django.db.transaction import atomic
 from rest_framework import filters, mixins, viewsets
-from rest_framework.authtoken.models import Token
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.viewsets import GenericViewSet
 
@@ -32,9 +31,7 @@ class ProjectViewSet(viewsets.ModelViewSet):
     permission_classes = [ProjectPermission]
 
     def get_queryset(self):
-        """
-        ...
-        """
+        """Return queryset filtered by user's project access permissions."""
         user = self.request.user
         if user.is_superuser:
             return Project.objects.all()
@@ -44,9 +41,7 @@ class ProjectViewSet(viewsets.ModelViewSet):
 
     @atomic
     def perform_create(self, serializer):
-        """
-        ...
-        """
+        """Create project and assign admin role to creator."""
         project = serializer.save()
         creator = self.request.user
         admin_role, created = Role.objects.get_or_create(name="admin")
@@ -71,9 +66,7 @@ class TaskViewSet(viewsets.ModelViewSet):
     permission_classes = [TaskPermission]
 
     def get_queryset(self):
-        """
-        ...
-        """
+        """Return tasks from projects user has access to."""
         user = self.request.user
         if user.is_superuser:
             return Task.objects.all()
@@ -84,19 +77,7 @@ class TaskViewSet(viewsets.ModelViewSet):
         return Task.objects.filter(project__in=user_projects).distinct()
 
     def perform_create(self, serializer):
-        """
-        Overrides the create operation to automatically set the 'created_by' field.
-
-        Logic:
-        1. Sets the 'created_by' field to the current authenticated user.
-        2. Saves the new task instance.
-
-        Parameters:
-            serializer (TaskSerializer): The serializer instance containing validated data.
-
-        Returns:
-            None
-        """
+        """Automatically set current user as task creator."""
         serializer.save(created_by=self.request.user)
 
 
@@ -122,16 +103,3 @@ class UserViewSet(viewsets.ModelViewSet):
     queryset = get_user_model().objects.all()
     serializer_class = UserSerializer
     permission_classes = [UserPermission]
-
-    # Delete it when you don't need it
-    def create(self, request, *args, **kwargs):
-        """
-        ...
-        """
-        response = super().create(request, *args, **kwargs)
-        user_id = response.data.get("id")
-        user = get_user_model().objects.filter(id=user_id).first()
-        if user:
-            token, _ = Token.objects.get_or_create(user=user)
-            print(f"User {user.username} token: {token.key}")
-        return response
