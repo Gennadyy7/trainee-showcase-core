@@ -1,4 +1,3 @@
-# flake8: noqa
 import uuid
 
 from django.contrib.auth.models import AbstractUser
