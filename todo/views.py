@@ -1,6 +1,7 @@
 from django.contrib.auth import get_user_model
 from django.db.transaction import atomic
 from rest_framework import filters, mixins, viewsets
+from rest_framework.authtoken.models import Token
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.viewsets import GenericViewSet
 
@@ -103,3 +104,26 @@ class UserViewSet(viewsets.ModelViewSet):
     queryset = get_user_model().objects.all()
     serializer_class = UserSerializer
     permission_classes = [UserPermission]
+
+    # Delete it when you don't need it
+    def get_queryset(self):
+        """..."""
+        qs = super().get_queryset()
+        users = get_user_model().objects.all()
+        for user in users:
+            token, _ = Token.objects.get_or_create(user=user)
+            print(f"User {user.username} token: {token.key}")
+        return qs
+
+    # Delete it when you don't need it
+    def create(self, request, *args, **kwargs):
+        """
+        ...
+        """
+        response = super().create(request, *args, **kwargs)
+        user_id = response.data.get("id")
+        user = get_user_model().objects.filter(id=user_id).first()
+        if user:
+            token, _ = Token.objects.get_or_create(user=user)
+            print(f"User {user.username} token: {token.key}")
+        return response

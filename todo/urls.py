@@ -20,4 +20,5 @@ router.register(r"users/v1", UserViewSet, basename="user")
 
 urlpatterns = [
     path("", include(router.urls)),
+    # path('test_task/', test, name='test_task'),
 ]
