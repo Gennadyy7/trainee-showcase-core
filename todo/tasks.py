@@ -10,13 +10,14 @@ from .models import Task
 @shared_task
 def notify_task_deadline():
     """..."""
-    now = timezone.now()
+    now = timezone.localtime()
     notification_window_start = now + timedelta(hours=1) - timedelta(minutes=1)
     notification_window_end = now + timedelta(hours=1) + timedelta(minutes=1)
 
     tasks_to_notify = Task.objects.filter(
         deadline__gte=notification_window_start, deadline__lt=notification_window_end
     )
+    # tasks_to_notify = Task.objects.all()
     print("tasks to notify:", tasks_to_notify)
 
     for task in tasks_to_notify:
