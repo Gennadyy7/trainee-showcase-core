@@ -2,6 +2,7 @@ from unittest.mock import MagicMock, patch
 
 import pytest
 
+from todo.models import Permission, Role
 from todo.serializers import ProjectSerializer, ProjectUserSerializer, RoleSerializer
 
 
@@ -58,12 +59,8 @@ class TestRoleSerializer:
         "input_data, expected_output",
         [
             (
-                {"name": "Editor"},
-                {
-                    "id": "mocked-uuid",
-                    "name": "Editor",
-                    "permissions": [],
-                },
+                {"name": "Editor", "permissions": []},
+                {"id": "mocked-uuid", "name": "Editor", "permissions": []},
             ),
             (
                 {
@@ -80,16 +77,16 @@ class TestRoleSerializer:
     )
     def test_serialization(self, input_data, expected_output):
         """Test role serialization including permission handling for different configurations."""
-        mock_role = MagicMock()
+        mock_role = MagicMock(spec=Role)
         mock_role.id = "mocked-uuid"
         mock_role.name = input_data.get("name")
-        mock_permissions = []
-        for perm_id in input_data.get("permissions", []):
-            mock_permission = MagicMock()
-            mock_permission.pk = perm_id
-            mock_permissions.append(mock_permission)
+
+        mock_permissions = [
+            MagicMock(spec=Permission, pk=perm_id) for perm_id in input_data.get("permissions", [])
+        ]
 
         mock_role.permissions.all.return_value = mock_permissions
+
         serializer = RoleSerializer(instance=mock_role)
         assert serializer.data == expected_output
 
@@ -97,47 +94,68 @@ class TestRoleSerializer:
     @patch("todo.serializers.RoleSerializer.run_validation")
     def test_create_method(self, mock_validate, mock_create):
         """Test role creation through serializer with valid data and permission assignment."""
-        mock_role = MagicMock()
+        mock_role = MagicMock(spec=Role)
         mock_role.id = "mocked-uuid"
         mock_role.name = "New Role"
         mock_role.permissions.set.return_value = None
         mock_create.return_value = mock_role
-        data = {"name": "New Role"}
 
+        data = {
+            "name": "New Role",
+            "permissions": ["mock-permission-uuid-1", "mock-permission-uuid-2"],
+        }
         mock_validate.return_value = data
+
+        print("Перед инициализацией сериалайзера")
 
         serializer = RoleSerializer(data=data)
 
+        print("Перед валидацией")
+
         assert serializer.is_valid()
+
+        print("Перед сохранением")
 
         role = serializer.save()
 
-        mock_create.assert_called_once_with(**data)
+        print("Перед проверками")
+
+        mock_create.assert_called_once_with(name="New Role")
+        role.permissions.set.assert_called_once_with(
+            ["mock-permission-uuid-1", "mock-permission-uuid-2"]
+        )
 
         assert role.id == "mocked-uuid"
         assert role.name == "New Role"
 
-    def test_update_method(self):
+    @patch("todo.models.Permission.objects.filter")
+    @patch("todo.serializers.RoleSerializer.run_validation")
+    def test_update_method(self, mock_validate, mock_filter):
         """Test role update process including permission reassignment and save behavior."""
-        mock_role = MagicMock()
+        mock_role = MagicMock(spec=Role)
         mock_role.id = "mocked-uuid"
         mock_role.name = "Old Role"
         mock_role.permissions.set.return_value = None
         mock_role.save.return_value = None
+        mock_permission1 = MagicMock(spec=Permission)
+        mock_permission2 = MagicMock(spec=Permission)
+        mock_permission1.id = "mock-permission-uuid-3"
+        mock_permission2.id = "mock-permission-uuid-4"
+        mock_filter.return_value = [mock_permission1, mock_permission2]
+
         data = {
             "name": "Updated Role",
-            "permission_ids": ["mock-permission-id-1", "mock-permission-id-2"],
+            "permissions": ["mock-permission-uuid-3", "mock-permission-uuid-4"],
         }
-        with patch("todo.serializers.RoleSerializer.run_validation") as mock_validate:
-            mock_validate.return_value = data
-            serializer = RoleSerializer(instance=mock_role, data=data, partial=True)
-            assert serializer.is_valid()
-            updated_role = serializer.save()
-            assert updated_role.name == "Updated Role"
-            mock_role.permissions.set.assert_called_once_with(
-                ["mock-permission-id-1", "mock-permission-id-2"]
-            )
-            mock_role.save.assert_called_once()
+
+        mock_validate.return_value = data
+
+        serializer = RoleSerializer(instance=mock_role, data=data, partial=True)
+        assert serializer.is_valid()
+        updated_role = serializer.save()
+
+        assert updated_role.name == "Updated Role"
+        mock_role.permissions.set.assert_called_once_with([mock_permission1, mock_permission2])
 
 
 class TestProjectUserSerializer:

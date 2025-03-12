@@ -23,20 +23,21 @@ class PermissionSerializer(serializers.ModelSerializer):
 
 
 class RoleSerializer(serializers.ModelSerializer):
+    permissions = serializers.PrimaryKeyRelatedField(queryset=Permission.objects.all(), many=True)
+
     class Meta:
         model = Role
         fields = ["id", "name", "permissions"]
 
-    def create(self, validated_data):
-        """Create a new Role instance with validated data."""
-        role = Role.objects.create(**validated_data)
-        return role
-
     def update(self, instance, validated_data):
         """Update role instance with new name and permissions."""
-        permissions = validated_data.pop("permission_ids", [])
+        permission_ids = validated_data.pop("permissions", None)
         instance.name = validated_data.get("name", instance.name)
-        instance.permissions.set(permissions)
+
+        if permission_ids:
+            permission_objects = Permission.objects.filter(id__in=permission_ids)
+            instance.permissions.set(permission_objects)
+
         instance.save()
         return instance
 
