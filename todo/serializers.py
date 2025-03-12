@@ -11,9 +11,20 @@ class ProjectSerializer(serializers.ModelSerializer):
 
 
 class TaskSerializer(serializers.ModelSerializer):
+    deadline = serializers.DateTimeField(
+        format="%Y-%m-%d %H:%M", input_formats=["%Y-%m-%d %H:%M"], required=False, allow_null=True
+    )
+    performers = serializers.PrimaryKeyRelatedField(
+        queryset=get_user_model().objects.all(), many=True, required=False
+    )
+    subscribers = serializers.PrimaryKeyRelatedField(
+        queryset=get_user_model().objects.all(), many=True, required=False
+    )
+
     class Meta:
         model = Task
         fields = "__all__"
+        read_only_fields = ["created_by"]
 
 
 class PermissionSerializer(serializers.ModelSerializer):
