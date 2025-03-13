@@ -4,33 +4,43 @@ from celery import shared_task
 from django.core.mail import send_mail
 from django.utils import timezone
 
-from .models import Task
+from .models import Notification, Task
 
 
 @shared_task
 def notify_task_deadline():
-    """..."""
+    """Notify performers about upcoming task deadlines."""
     now = timezone.localtime()
     notification_window_start = now + timedelta(hours=1) - timedelta(minutes=1)
     notification_window_end = now + timedelta(hours=1) + timedelta(minutes=1)
 
     tasks_to_notify = Task.objects.filter(
-        deadline__gte=notification_window_start, deadline__lt=notification_window_end
+        deadline__gte=notification_window_start,
+        deadline__lt=notification_window_end,
+        is_notification_sent=False,
     )
-    # tasks_to_notify = Task.objects.all()
-    print("tasks to notify:", tasks_to_notify)
+    print("Tasks to notify:", tasks_to_notify)
 
     for task in tasks_to_notify:
-        print("task performers:", task.performers.all())
+        print("Task performers:", task.performers.all())
         for performer in task.performers.all():
-            send_mail(
+            notification = Notification.objects.create(
+                recipient=performer,
+                task=task,
+                message=f"The deadline for the task {task.title} is approaching in 1 hour.",
+                is_sent=False,
+            )
+
+            sent = send_mail(
                 subject=f"Reminder: the deadline for the task {task.title}",
-                message=(
-                    f"The deadline for the task {task.title} is approaching in 1 hour. "
-                    f"Check the details in your account."
-                ),
+                message=notification.message,
                 from_email="todo_email@gmail.com",
                 recipient_list=[performer.email],
-                fail_silently=False,
+                fail_silently=True,
             )
+            notification.is_sent = bool(sent)
+            notification.save()
+        task.is_notification_sent = True
+        task.save()
+
     return "Done"

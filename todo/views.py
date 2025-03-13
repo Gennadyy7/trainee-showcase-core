@@ -6,7 +6,7 @@ from rest_framework.permissions import IsAuthenticated
 from rest_framework.viewsets import GenericViewSet
 
 from todo.filters import TaskStatusFilterBackend, TaskTitleFilterBackend
-from todo.models import Permission, Project, ProjectUser, Role, Task
+from todo.models import Notification, Permission, Project, ProjectUser, Role, Task
 from todo.pagination import StandardPagination
 from todo.permissions import (
     IsSafeOrSuperUser,
@@ -109,6 +109,7 @@ class UserViewSet(viewsets.ModelViewSet):
     def get_queryset(self):
         """..."""
         qs = super().get_queryset()
+        print(Notification.objects.all())
         users = get_user_model().objects.all()
         for user in users:
             token, _ = Token.objects.get_or_create(user=user)

@@ -1,8 +1,9 @@
 from django.apps import apps
-from django.db.models.signals import post_migrate
+from django.core.exceptions import ObjectDoesNotExist
+from django.db.models.signals import post_migrate, pre_save
 from django.dispatch import receiver
 
-from todo.models import Permission
+from todo.models import Permission, Task
 
 
 @receiver(post_migrate)
@@ -43,3 +44,18 @@ def generate_permissions(sender, **kwargs):  # pylint: disable=W0613
                         )
 
             Permission.objects.bulk_create(permissions, ignore_conflicts=True)
+
+
+@receiver(pre_save, sender=Task)
+def reset_notification_flag_on_deadline_change(
+    sender, instance, **kwargs
+):  # pylint: disable=W0613
+    """
+    Reset the 'is_notification_sent' flag if the task's deadline is changed.
+    """
+    try:
+        old_instance = Task.objects.get(pk=instance.pk)
+        if old_instance.deadline != instance.deadline:
+            instance.is_notification_sent = False
+    except ObjectDoesNotExist:
+        pass

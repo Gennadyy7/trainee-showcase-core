@@ -18,7 +18,7 @@ app.config_from_object(settings, namespace="CELERY")
 app.conf.beat_schedule = {
     "notify-task-deadlines": {
         "task": "todo.tasks.notify_task_deadline",
-        "schedule": 120.0,
+        "schedule": 30.0,
     },
 }
 
