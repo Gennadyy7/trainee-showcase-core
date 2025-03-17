@@ -1,3 +1,5 @@
+from typing import Optional
+
 from django.contrib.auth.models import AnonymousUser
 from rest_framework import permissions
 from rest_framework.exceptions import ValidationError
@@ -8,6 +10,7 @@ from todo.models import Permission, Project, ProjectUser
 
 class GeneralPermission(BasePermission):
     SAFE_METHODS = permissions.SAFE_METHODS
+    TARGET_MODEL: Optional[str] = None
 
     @staticmethod
     def _get_action_from_request(request):
@@ -69,27 +72,10 @@ class GeneralPermission(BasePermission):
         except ProjectUser.DoesNotExist:
             return None
 
-
-class ProjectPermission(GeneralPermission):
-    def has_permission(self, request, view):  # pylint: disable=W0613
-        """Check global permissions for project-related actions."""
-        user = request.user
-        if not user.is_authenticated:
-            return False
-
-        action = self._get_action_from_request(request)
-        if not action:
-            return False
-
-        return True
-
     def has_object_permission(self, request, view, obj):  # pylint: disable=W0613
-        """Check object-level permissions for project instances."""
+        """Check object-level permissions for instances."""
         user = request.user
-        if user.is_superuser:
-            return True
         action = self._get_action_from_request(request)
-
         if action == Permission.UPDATE:
             if not request.data:
                 return False
@@ -104,16 +90,17 @@ class ProjectPermission(GeneralPermission):
                 return self._check_obj_permissions(user, Permission.EDIT_FIELD, obj, field_name)
 
             return all(check_field_permission(field_name) for field_name in updated_fields)
-
         return self._check_obj_permissions(user, action, obj)
 
-
-class TaskPermission(GeneralPermission):
     def has_permission(self, request, view):  # pylint: disable=W0613
-        """Check global permissions for task-related actions."""
+        """Check global permissions for actions."""
+        if self.TARGET_MODEL is None:
+            raise NotImplementedError("Subclasses must define 'TARGET_MODEL' attribute")
         user = request.user
-        if not user.is_authenticated:
+        if isinstance(user, AnonymousUser):
             return False
+        if user.is_superuser:
+            return True
         action = self._get_action_from_request(request)
         if not action:
             return False
@@ -127,34 +114,39 @@ class TaskPermission(GeneralPermission):
                 return (
                     role
                     and role.permissions.filter(
-                        action=Permission.CREATE, target_model="task"
+                        action=Permission.CREATE, target_model=self.TARGET_MODEL
                     ).exists()
                 )
             except Project.DoesNotExist:
                 return False
         return True
 
-    def has_object_permission(self, request, view, obj):  # pylint: disable=W0613
-        """Check object-level permissions for task instances."""
+
+class ProjectPermission(GeneralPermission):
+    def has_permission(self, request, view):  # pylint: disable=W0613
+        """Check global permissions for project-related actions."""
         user = request.user
+        if not user.is_authenticated:
+            return False
         if user.is_superuser:
             return True
         action = self._get_action_from_request(request)
-        if action == Permission.UPDATE:
-            if not request.data:
-                return False
-            updated_fields = request.data.keys()
+        if not action:
+            return False
 
-            def check_field_permission(field_name):
-                value = request.data.get(field_name)
-                if value is None:
-                    return self._check_obj_permissions(
-                        user, Permission.NULLIFY_FIELD, obj, field_name
-                    )
-                return self._check_obj_permissions(user, Permission.EDIT_FIELD, obj, field_name)
+        return True
 
-            return all(check_field_permission(field_name) for field_name in updated_fields)
-        return self._check_obj_permissions(user, action, obj)
+
+class TaskPermission(GeneralPermission):
+    TARGET_MODEL = "task"
+
+
+class ProjectUserPermission(GeneralPermission):
+    TARGET_MODEL = "projectuser"
+
+
+class InvitationPermission(GeneralPermission):
+    TARGET_MODEL = "invitation"
 
 
 class IsSafeOrSuperUser(BasePermission):
@@ -163,58 +155,11 @@ class IsSafeOrSuperUser(BasePermission):
         user = request.user
         if isinstance(user, AnonymousUser):
             return False
+        if user.is_superuser:
+            return True
         if request.method in permissions.SAFE_METHODS:
             return True
         return bool(request.user and user.is_superuser)
-
-
-class ProjectUserPermission(GeneralPermission):
-    def has_permission(self, request, view):  # pylint: disable=W0613
-        """Check global permissions for project user management actions."""
-        user = request.user
-        if isinstance(user, AnonymousUser):
-            return False
-        action = self._get_action_from_request(request)
-        if not action:
-            return False
-        if action == Permission.CREATE:
-            project_id = request.data.get("project") if request.data else None
-            if not project_id:
-                raise ValidationError({"project": ["This field is required."]})
-            try:
-                project = Project.objects.get(id=project_id)
-                role = self._get_role_for_user_in_project(user, project)
-                return (
-                    role
-                    and role.permissions.filter(
-                        action=Permission.CREATE, target_model="projectuser"
-                    ).exists()
-                )
-            except Project.DoesNotExist:
-                return False
-        return True
-
-    def has_object_permission(self, request, view, obj):  # pylint: disable=W0613
-        """Check object-level permissions for project user instances."""
-        user = request.user
-        if user.is_superuser:
-            return True
-        action = self._get_action_from_request(request)
-        if action == Permission.UPDATE:
-            if not request.data:
-                return False
-            updated_fields = request.data.keys()
-
-            def check_field_permission(field_name):
-                value = request.data.get(field_name)
-                if value is None:
-                    return self._check_obj_permissions(
-                        user, Permission.NULLIFY_FIELD, obj, field_name
-                    )
-                return self._check_obj_permissions(user, Permission.EDIT_FIELD, obj, field_name)
-
-            return all(check_field_permission(field_name) for field_name in updated_fields)
-        return self._check_obj_permissions(user, action, obj)
 
 
 class UserPermission(BasePermission):

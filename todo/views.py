@@ -1,4 +1,5 @@
 from django.contrib.auth import get_user_model
+from django.db.models import Q
 from django.db.transaction import atomic
 from rest_framework import filters, mixins, viewsets
 from rest_framework.authtoken.models import Token
@@ -6,9 +7,18 @@ from rest_framework.permissions import IsAuthenticated
 from rest_framework.viewsets import GenericViewSet
 
 from todo.filters import TaskStatusFilterBackend, TaskTitleFilterBackend
-from todo.models import Notification, Permission, Project, ProjectUser, Role, Task
+from todo.models import (
+    Invitation,
+    Notification,
+    Permission,
+    Project,
+    ProjectUser,
+    Role,
+    Task,
+)
 from todo.pagination import StandardPagination
 from todo.permissions import (
+    InvitationPermission,
     IsSafeOrSuperUser,
     ProjectPermission,
     ProjectUserPermission,
@@ -16,6 +26,7 @@ from todo.permissions import (
     UserPermission,
 )
 from todo.serializers import (
+    InvitationSerializer,
     PermissionSerializer,
     ProjectSerializer,
     ProjectUserSerializer,
@@ -23,6 +34,7 @@ from todo.serializers import (
     TaskSerializer,
     UserSerializer,
 )
+from todo.tasks import send_invitation_email
 
 
 class ProjectViewSet(viewsets.ModelViewSet):
@@ -128,3 +140,32 @@ class UserViewSet(viewsets.ModelViewSet):
             token, _ = Token.objects.get_or_create(user=user)
             print(f"User {user.username} token: {token.key}")
         return response
+
+
+class InvitationViewSet(
+    mixins.CreateModelMixin,
+    mixins.RetrieveModelMixin,
+    mixins.DestroyModelMixin,
+    mixins.ListModelMixin,
+    GenericViewSet,
+):
+    queryset = Invitation.objects.all()
+    serializer_class = InvitationSerializer
+    permission_classes = [InvitationPermission]
+
+    def perform_create(self, serializer):
+        """
+        Saves the invitation object before attempting to send an email.
+        """
+        invitation = serializer.save(invited_by=self.request.user)
+        send_invitation_email.delay(invitation.id)
+
+    def get_queryset(self):
+        """
+        Outputs either all superuser invitation objects or
+        only those corresponding to a regular user.
+        """
+        user = self.request.user
+        if user.is_superuser:
+            return Invitation.objects.all()
+        return Invitation.objects.filter(Q(invited_by=user) | Q(invited_user=user))

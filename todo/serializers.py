@@ -1,7 +1,12 @@
+import secrets
+from datetime import timedelta
+
+from django.conf import settings
 from django.contrib.auth import get_user_model
+from django.utils import timezone
 from rest_framework import serializers
 
-from todo.models import Permission, Project, ProjectUser, Role, Task
+from todo.models import Invitation, Permission, Project, ProjectUser, Role, Task
 
 
 class ProjectSerializer(serializers.ModelSerializer):
@@ -85,3 +90,26 @@ class UserSerializer(serializers.ModelSerializer):
             "date_joined",
             "avatar_url",
         ]
+
+
+class InvitationSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = Invitation
+        fields = "__all__"
+        read_only_fields = [
+            "id",
+            "token",
+            "expires_at",
+            "accepted",
+            "created_at",
+            "is_sent",
+            "invited_by",
+        ]
+
+    def create(self, validated_data):
+        """Adds data for the token before saving the invitation object."""
+        validated_data["token"] = secrets.token_urlsafe(32)
+        validated_data["expires_at"] = timezone.localtime() + timedelta(
+            days=settings.INVITATION_EXPIRATION_DELTA
+        )
+        return super().create(validated_data)

@@ -167,3 +167,5 @@ CELERY_BEAT_SCHEDULER = "celery.beat:PersistentScheduler"
 
 # EMAIL SETTINGS
 EMAIL_BACKEND = "django.core.mail.backends.console.EmailBackend"
+
+INVITATION_EXPIRATION_DELTA = env.int("INVITATION_EXPIRATION_DELTA", default=7)

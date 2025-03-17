@@ -151,6 +151,7 @@ class Invitation(models.Model):
     expires_at = models.DateTimeField()
     accepted = models.BooleanField(default=False)
     created_at = models.DateTimeField(auto_now_add=True)
+    is_sent = models.BooleanField(default=False)
 
     class Meta:
         ordering = ["-created_at"]

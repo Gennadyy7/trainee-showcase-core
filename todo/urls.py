@@ -2,6 +2,7 @@ from django.urls import include, path
 from rest_framework import routers
 
 from .views import (
+    InvitationViewSet,
     PermissionViewSet,
     ProjectUserViewSet,
     ProjectViewSet,
@@ -17,6 +18,7 @@ router.register(r"roles/v1", RoleViewSet, basename="role")
 router.register(r"permissions/v1", PermissionViewSet, basename="permission")
 router.register(r"projectusers/v1", ProjectUserViewSet, basename="projectuser")
 router.register(r"users/v1", UserViewSet, basename="user")
+router.register(r"invitations/v1", InvitationViewSet, basename="invitation")
 
 urlpatterns = [
     path("", include(router.urls)),

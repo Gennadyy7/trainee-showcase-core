@@ -4,7 +4,7 @@ from celery import shared_task
 from django.core.mail import send_mail
 from django.utils import timezone
 
-from .models import Notification, Task
+from .models import Invitation, Notification, Task
 
 
 @shared_task
@@ -42,5 +42,23 @@ def notify_task_deadline():
             notification.save()
         task.is_notification_sent = True
         task.save()
+
+    return "Done"
+
+
+@shared_task
+def send_invitation_email(invitation_id):
+    """Send a project invitation to the mail with the given role."""
+    invitation = Invitation.objects.get(id=invitation_id)
+
+    sent = send_mail(
+        subject="You are invited to join the project.",
+        message=f"You are invited to join the project as an {invitation.role.name}.",
+        from_email="todo_email@gmail.com",
+        recipient_list=[invitation.invited_user],
+        fail_silently=True,
+    )
+    invitation.is_sent = bool(sent)
+    invitation.save()
 
     return "Done"
