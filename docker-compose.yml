@@ -53,8 +53,24 @@ services:
         condition: service_started
       kafka:
         condition: service_started
+      localstack:
+        condition: service_started
     env_file:
       - .env
+
+  localstack:
+    image: localstack/localstack
+    environment:
+      - SERVICES=ses
+      - DEFAULT_REGION=us-east-1
+      - AWS_ACCESS_KEY_ID=test
+      - AWS_SECRET_ACCESS_KEY=test
+      - DEBUG=1
+      - LS_LOG=trace
+    ports:
+      - "4566:4566"
+    volumes:
+      - "/var/run/docker.sock:/var/run/docker.sock"
 
 volumes:
   postgres_data:

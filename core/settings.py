@@ -166,6 +166,10 @@ CELERY_RESULT_BACKEND = "django-db"
 CELERY_BEAT_SCHEDULER = "celery.beat:PersistentScheduler"
 
 # EMAIL SETTINGS
-EMAIL_BACKEND = env("EMAIL_BACKEND", default="django.core.mail.backends.console.EmailBackend")
+EMAIL_BACKEND = "django_ses.SESBackend"
+AWS_SES_ACCESS_KEY_ID = env("AWS_ACCESS_KEY_ID", default="test")
+AWS_SES_SECRET_ACCESS_KEY = env("AWS_SECRET_ACCESS_KEY", default="test")
+AWS_SES_REGION_NAME = env("AWS_REGION", default="us-east-1")
+AWS_SES_REGION_ENDPOINT = env("AWS_SES_ENDPOINT_URL", default="http://localstack:4566")
 
 INVITATION_EXPIRATION_DELTA = env.int("INVITATION_EXPIRATION_DELTA", default=7)
