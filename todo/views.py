@@ -1,9 +1,12 @@
 from django.contrib.auth import get_user_model
 from django.db.models import Q
 from django.db.transaction import atomic
-from rest_framework import filters, mixins, viewsets
+from django.utils import timezone
+from rest_framework import filters, mixins, status, viewsets
 from rest_framework.authtoken.models import Token
+from rest_framework.decorators import action
 from rest_framework.permissions import IsAuthenticated
+from rest_framework.response import Response
 from rest_framework.viewsets import GenericViewSet
 
 from todo.filters import TaskStatusFilterBackend, TaskTitleFilterBackend
@@ -19,6 +22,7 @@ from todo.models import (
 from todo.pagination import StandardPagination
 from todo.permissions import (
     InvitationPermission,
+    IsInvitedUser,
     IsSafeOrSuperUser,
     ProjectPermission,
     ProjectUserPermission,
@@ -34,7 +38,6 @@ from todo.serializers import (
     TaskSerializer,
     UserSerializer,
 )
-from todo.tasks import send_invitation_email
 
 
 class ProjectViewSet(viewsets.ModelViewSet):
@@ -153,13 +156,6 @@ class InvitationViewSet(
     serializer_class = InvitationSerializer
     permission_classes = [InvitationPermission]
 
-    def perform_create(self, serializer):
-        """
-        Saves the invitation object before attempting to send an email.
-        """
-        invitation = serializer.save(invited_by=self.request.user)
-        send_invitation_email.delay(invitation.id)
-
     def get_queryset(self):
         """
         Outputs either all superuser invitation objects or
@@ -169,3 +165,25 @@ class InvitationViewSet(
         if user.is_superuser:
             return Invitation.objects.all()
         return Invitation.objects.filter(Q(invited_by=user) | Q(invited_user=user))
+
+    @action(detail=True, methods=["post"], permission_classes=[IsInvitedUser])
+    def accept(self, request):  # pylint: disable=W0613
+        """
+        Accepts the invitation if it is valid and not expired.
+        """
+        invitation = self.get_object()
+
+        if invitation.expires_at < timezone.now():
+            return Response({"error": "Invitation expired"}, status=status.HTTP_400_BAD_REQUEST)
+
+        if invitation.accepted:
+            return Response({"error": "Already accepted"}, status=status.HTTP_400_BAD_REQUEST)
+
+        invitation.accepted = True
+        invitation.save()
+
+        ProjectUser.objects.create(
+            user=invitation.invited_user, project=invitation.project, role=invitation.role
+        )
+
+        return Response({"status": "Invitation accepted"}, status=status.HTTP_200_OK)

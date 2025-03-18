@@ -7,6 +7,7 @@ from django.utils import timezone
 from rest_framework import serializers
 
 from todo.models import Invitation, Permission, Project, ProjectUser, Role, Task
+from todo.tasks import send_invitation_email
 
 
 class ProjectSerializer(serializers.ModelSerializer):
@@ -106,10 +107,31 @@ class InvitationSerializer(serializers.ModelSerializer):
             "invited_by",
         ]
 
+    def validate(self, data):
+        """
+        Validate that the invited user does not already have the specified role in the project.
+        """
+        invited_user = data.get("invited_user")
+        project = data.get("project")
+
+        if ProjectUser.objects.filter(user=invited_user, project=project).exists():
+            raise serializers.ValidationError(
+                {"error": "User already has the role in the project"}
+            )
+        return data
+
     def create(self, validated_data):
-        """Adds data for the token before saving the invitation object."""
+        """
+        Adds data for the token and expiration time before saving the invitation object.
+        Also sets the `invited_by` field to the current user.
+        """
+        request = self.context.get("request")
+
         validated_data["token"] = secrets.token_urlsafe(32)
-        validated_data["expires_at"] = timezone.localtime() + timedelta(
+        validated_data["expires_at"] = timezone.now() + timedelta(
             days=settings.INVITATION_EXPIRATION_DELTA
         )
-        return super().create(validated_data)
+        validated_data["invited_by"] = request.user
+        invitation = super().create(validated_data)
+        send_invitation_email.delay(invitation.id)
+        return invitation

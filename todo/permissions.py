@@ -169,3 +169,12 @@ class UserPermission(BasePermission):
         if user.is_superuser and request.method in permissions.SAFE_METHODS:
             return True
         return obj == user
+
+
+class IsInvitedUser(BasePermission):
+    def has_object_permission(self, request, view, obj):  # pylint: disable=W0613
+        """Check if user can access the requested invitation object."""
+        user = request.user
+        if isinstance(user, AnonymousUser):
+            return False
+        return obj.invited_user == user

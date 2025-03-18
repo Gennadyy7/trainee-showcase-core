@@ -1,9 +1,17 @@
+from datetime import timedelta
 from unittest.mock import MagicMock, patch
 
 import pytest
+from django.utils import timezone
+from freezegun import freeze_time
 
-from todo.models import Permission, Role
-from todo.serializers import ProjectSerializer, ProjectUserSerializer, RoleSerializer
+from todo.models import Permission, ProjectUser, Role
+from todo.serializers import (
+    InvitationSerializer,
+    ProjectSerializer,
+    ProjectUserSerializer,
+    RoleSerializer,
+)
 
 
 class TestProjectSerializer:
@@ -199,3 +207,88 @@ class TestProjectUserSerializer:
         assert project_user.role == "mocked-role"
         assert project_user.project == "mocked-project"
         assert project_user.is_creator is False
+
+
+class TestInvitationSerializer:
+    @pytest.fixture
+    def mock_request(self):
+        """Fixture to create a mock request object with a user."""
+        mock_user = MagicMock()
+        mock_user.id = 1
+        mock_request = MagicMock()
+        mock_request.user = mock_user
+        return mock_request
+
+    @pytest.fixture
+    def mock_project_user_exists(self, monkeypatch):
+        """Fixture to mock ProjectUser.objects.filter to simulate an existing role."""
+
+        def mock_filter(*args, **kwargs):
+            return MagicMock(exists=lambda: True)
+
+        monkeypatch.setattr(ProjectUser.objects, "filter", mock_filter)
+
+    @pytest.fixture
+    def mock_project_user_not_exists(self, monkeypatch):
+        """Fixture to mock ProjectUser.objects.filter to simulate no existing role."""
+
+        def mock_filter(*args, **kwargs):
+            return MagicMock(exists=lambda: False)
+
+        monkeypatch.setattr(ProjectUser.objects, "filter", mock_filter)
+
+    @freeze_time("2023-10-01 12:00:00")
+    @patch("todo.serializers.secrets.token_urlsafe")
+    @patch("todo.serializers.send_invitation_email.delay")
+    @patch("todo.models.Invitation.objects.create")
+    @patch("todo.serializers.InvitationSerializer.run_validation")
+    def test_create_invitation_success(
+        self,
+        mock_validate,
+        mock_create,
+        mock_send_email,
+        mock_token_create,
+        mock_request,
+        mock_project_user_not_exists,
+    ):  # pylint: disable=W0613
+        """
+        Test successful creation of an invitation.
+        """
+        mock_invitation = MagicMock()
+        mock_invitation.token = "mocked-token"
+        mock_invitation.expires_at = timezone.now() + timedelta(days=7)
+        mock_invitation.invited_by.id = 1
+        mock_invitation.accepted = False
+        mock_create.return_value = mock_invitation
+
+        data = {
+            "invited_user": "123",
+            "project": "321",
+            "role": "213",
+        }
+
+        mock_token_create.return_value = "mocked-token"
+
+        mock_validate.return_value = data
+
+        context = {"request": mock_request}
+        serializer = InvitationSerializer(data=data, context=context)
+
+        assert serializer.is_valid()
+
+        invitation = serializer.save()
+
+        assert invitation.expires_at > timezone.now()
+        assert invitation.invited_by.id == 1
+        assert not invitation.accepted
+
+        mock_send_email.assert_called_once_with(invitation.id)
+
+        mock_create.assert_called_once_with(
+            invited_user="123",
+            project="321",
+            role="213",
+            token=invitation.token,
+            expires_at=invitation.expires_at,
+            invited_by=mock_request.user,
+        )
