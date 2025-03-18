@@ -13,7 +13,7 @@ dependencies = [
     "django-environ (>=0.12.0,<0.13.0)",
     "celery (>=5.4.0,<6.0.0)",
     "redis (>=5.2.1,<6.0.0)",
-    "aioboto3 (>=13.4.0,<14.0.0)",
+    "aioboto3 (==14.1.0)",
     "psycopg2-binary (>=2.9.10,<3.0.0)",
     "drf-yasg (>=1.21.8,<2.0.0)",
     "django-celery-beat (>=2.7.0,<3.0.0)",
@@ -24,6 +24,11 @@ dependencies = [
     "pytest-cov (>=6.0.0,<7.0.0)",
     "django-celery-results (>=2.5.1,<3.0.0)",
     "freezegun (>=1.5.1,<2.0.0)",
+    "boto3 (==1.37.0)",
+    "aiobotocore (==2.21.1)",
+    "isort (==5.12.0)",
+    "localstack (==4.2.0)",
+    "dill (==0.3.6)",
 ]
 
 [build-system]
@@ -38,11 +43,8 @@ pre-commit = "^4.1.0"
 pytest-django = "^4.10.0"
 flake8 = "^7.1.1"
 mypy = "^1.15.0"
-isort = "^6.0.0"
 black = "^25.1.0"
-pylint = "^3.3.4"
 flake8-pyproject = "^1.2.3"
-pylint-django = "^2.6.1"
 django-stubs = "^5.1.3"
 pytest = "^8.3.5"
 pytest-cov = "^6.0.0"
