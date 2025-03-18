@@ -53,7 +53,10 @@ def send_invitation_email(invitation_id):
 
     sent = send_mail(
         subject="You are invited to join the project.",
-        message=f"You are invited to join the project as an {invitation.role.name}.",
+        message=(
+            f"You are invited to join the project as an {invitation.role.name}. "
+            f"Here is your token: {invitation.token}"
+        ),
         from_email="todo_email@gmail.com",
         recipient_list=[invitation.invited_user],
         fail_silently=True,
