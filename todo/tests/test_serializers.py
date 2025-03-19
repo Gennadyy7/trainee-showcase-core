@@ -176,7 +176,6 @@ class TestProjectUserSerializer:
         mock_project_user.user = "mocked-user"
         mock_project_user.role = "mocked-role"
         mock_project_user.project = "mocked-project"
-        mock_project_user.is_creator = False
         mock_project_user.joined_at = "mocked-datetime"
         mock_create.return_value = mock_project_user
 
@@ -198,7 +197,6 @@ class TestProjectUserSerializer:
             "user": "mocked-user",
             "role": "mocked-role",
             "project": "mocked-project",
-            "is_creator": False,
         }
         mock_create.assert_called_once_with(**expected_create_data)
 
@@ -206,7 +204,6 @@ class TestProjectUserSerializer:
         assert project_user.user == "mocked-user"
         assert project_user.role == "mocked-role"
         assert project_user.project == "mocked-project"
-        assert project_user.is_creator is False
 
 
 class TestInvitationSerializer:

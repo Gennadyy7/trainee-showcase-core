@@ -68,7 +68,6 @@ class ProjectViewSet(viewsets.ModelViewSet):
         ProjectUser.objects.create(
             project=project,
             user=creator,
-            is_creator=True,
             role=admin_role,
         )
 

@@ -149,14 +149,15 @@ class TestProjectUserModel:
         role = Role.objects.create(name="Admin")
 
         project_user = ProjectUser.objects.create(
-            project=project, user=user, role=role, is_creator=True
+            project=project,
+            user=user,
+            role=role,
         )
 
         assert isinstance(project_user.id, UUID)
         assert project_user.project == project
         assert project_user.user == user
         assert project_user.role == role
-        assert project_user.is_creator is True
         assert project_user.joined_at is not None
         assert project_user.joined_at <= now()
 
@@ -184,13 +185,12 @@ class TestProjectUserModel:
         role = Role.objects.create(name="Admin")
 
         project_user = ProjectUser.objects.create(
-            project=project, user=user, role=role, is_creator=True
+            project=project,
+            user=user,
+            role=role,
         )
 
-        expected_str = (
-            f"ProjectUser: {user.username} - {project.name} "
-            f"(is_creator: {project_user.is_creator}, role: {role.name})"
-        )
+        expected_str = f"ProjectUser: {user.username} - {project.name} " f"(role: {role.name})"
         assert str(project_user) == expected_str
 
     def test_ordering(self):
@@ -211,18 +211,6 @@ class TestProjectUserModel:
         project_users = ProjectUser.objects.all()
         assert project_users[0] == project_user2
         assert project_users[1] == project_user1
-
-    def test_default_is_creator(self):
-        """Check is_creator field defaults to False when not specified."""
-        user_class = get_user_model()
-        user = user_class.objects.create_user(
-            username="user1", email="user1@example.com", password="12345"
-        )
-        project = Project.objects.create(name="Test Project")
-        role = Role.objects.create(name="Member")
-
-        project_user = ProjectUser.objects.create(project=project, user=user, role=role)
-        assert project_user.is_creator is False
 
     def test_relationships(self):
         """Verify bidirectional relationships between User/Project/ProjectUser."""
