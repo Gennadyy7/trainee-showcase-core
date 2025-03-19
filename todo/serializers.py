@@ -56,16 +56,7 @@ class RoleSerializer(serializers.ModelSerializer):
 class ProjectUserSerializer(serializers.ModelSerializer):
     class Meta:
         model = ProjectUser
-        fields = ["id", "user", "role", "is_creator", "project", "joined_at"]
-        read_only_fields = ["is_creator"]
-
-    def create(self, validated_data):
-        """Create ProjectUser instance with default is_creator=False."""
-        project_user = ProjectUser.objects.create(
-            is_creator=False,
-            **validated_data,
-        )
-        return project_user
+        fields = ["id", "user", "role", "project", "joined_at"]
 
 
 class UserSerializer(serializers.ModelSerializer):
