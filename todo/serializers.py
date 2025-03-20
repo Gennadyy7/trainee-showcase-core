@@ -81,6 +81,7 @@ class UserSerializer(serializers.ModelSerializer):
             "email",
             "username",
             "date_joined",
+            "updated_at",
             "avatar_url",
         ]
 
