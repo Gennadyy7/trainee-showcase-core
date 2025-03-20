@@ -27,6 +27,7 @@ class Project(models.Model):
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
     users = models.ManyToManyField(User, through="ProjectUser", related_name="projects")
+    created_by = models.ForeignKey(User, on_delete=models.CASCADE, related_name="created_projects")
 
     class Meta:
         ordering = ["-created_at"]

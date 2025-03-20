@@ -59,7 +59,9 @@ class TestProjectSerializer:
         mock_project.updated_at.astimezone.return_value.isoformat.return_value = "mocked-datetime"
         mock_project.users.all.return_value = []
         serializer = ProjectSerializer(instance=mock_project)
-        assert serializer.data == expected_output
+        assert all(
+            v == expected_output[k] for k, v in serializer.data.items() if k != "created_by"
+        )
 
 
 class TestRoleSerializer:

@@ -69,6 +69,7 @@ class ProjectViewSet(viewsets.ModelViewSet):
             project=project,
             user=creator,
             role=admin_role,
+            created_by=creator,
         )
 
 

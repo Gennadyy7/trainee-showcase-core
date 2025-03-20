@@ -89,11 +89,21 @@ class TestUserModel:
         assert users[1] == user1
 
 
+@pytest.fixture
+def user_f():
+    """Fixture with test user data for new project instances"""
+    user_class = get_user_model()
+    return user_class.objects.create(username="testuser", email="test@example.com")
+
+
 @pytest.mark.django_db
 class TestProjectModel:
-    def test_project_creation(self):
+    def test_project_creation(self, user_f):
         """Test basic project instance creation with required fields."""
-        project = Project.objects.create(name="Test Project")
+        project = Project.objects.create(
+            name="Test Project",
+            created_by=user_f,
+        )
         assert project.name == "Test Project"
         assert isinstance(project.id, UUID)
         assert project.description is None
@@ -103,32 +113,45 @@ class TestProjectModel:
         assert project.created_at <= now()
         assert project.updated_at >= project.created_at
 
-    def test_optional_fields(self):
+    def test_optional_fields(self, user_f):
         """Verify optional fields (description, logo) are properly stored."""
         project = Project.objects.create(
             name="Test Project",
             description="This is a test project",
             logo_url="https://example.com/logo.png",
+            created_by=user_f,
         )
         assert project.description == "This is a test project"
         assert project.logo_url == "https://example.com/logo.png"
 
-    def test_str_representation(self):
+    def test_str_representation(self, user_f):
         """Check __str__ returns correct project identifier format."""
-        project = Project.objects.create(name="Test Project")
+        project = Project.objects.create(
+            name="Test Project",
+            created_by=user_f,
+        )
         assert str(project) == "Project: Test Project"
 
-    def test_ordering(self):
+    def test_ordering(self, user_f):
         """Verify default queryset ordering by latest first."""
-        project1 = Project.objects.create(name="Project 1")
-        project2 = Project.objects.create(name="Project 2")
+        project1 = Project.objects.create(
+            name="Project 1",
+            created_by=user_f,
+        )
+        project2 = Project.objects.create(
+            name="Project 2",
+            created_by=user_f,
+        )
         projects = Project.objects.all()
         assert projects[0] == project2
         assert projects[1] == project1
 
-    def test_updated_at_on_save(self):
+    def test_updated_at_on_save(self, user_f):
         """Check updated_at field auto-updates on model changes."""
-        project = Project.objects.create(name="Test Project")
+        project = Project.objects.create(
+            name="Test Project",
+            created_by=user_f,
+        )
         initial_updated_at = project.updated_at
 
         project.name = "Updated Project"
@@ -139,13 +162,16 @@ class TestProjectModel:
 
 @pytest.mark.django_db
 class TestProjectUserModel:
-    def test_project_user_creation(self):
+    def test_project_user_creation(self, user_f):
         """Test successful creation of project-user relationship with all fields."""
         user_class = get_user_model()
         user = user_class.objects.create_user(
             username="user1", email="user1@example.com", password="12345"
         )
-        project = Project.objects.create(name="Test Project")
+        project = Project.objects.create(
+            name="Test Project",
+            created_by=user_f,
+        )
         role = Role.objects.create(name="Admin")
 
         project_user = ProjectUser.objects.create(
@@ -161,13 +187,16 @@ class TestProjectUserModel:
         assert project_user.joined_at is not None
         assert project_user.joined_at <= now()
 
-    def test_unique_constraint(self):
+    def test_unique_constraint(self, user_f):
         """Verify uniqueness constraint for project-user relationships."""
         user_class = get_user_model()
         user = user_class.objects.create_user(
             username="user1", email="user1@example.com", password="12345"
         )
-        project = Project.objects.create(name="Test Project")
+        project = Project.objects.create(
+            name="Test Project",
+            created_by=user_f,
+        )
         role = Role.objects.create(name="Admin")
 
         ProjectUser.objects.create(project=project, user=user, role=role)
@@ -175,13 +204,16 @@ class TestProjectUserModel:
         with pytest.raises(IntegrityError):
             ProjectUser.objects.create(project=project, user=user, role=role)
 
-    def test_str_representation(self):
+    def test_str_representation(self, user_f):
         """Check __str__ returns detailed project-user relationship info."""
         user_class = get_user_model()
         user = user_class.objects.create_user(
             username="user1", email="user1@example.com", password="12345"
         )
-        project = Project.objects.create(name="Test Project")
+        project = Project.objects.create(
+            name="Test Project",
+            created_by=user_f,
+        )
         role = Role.objects.create(name="Admin")
 
         project_user = ProjectUser.objects.create(
@@ -193,7 +225,7 @@ class TestProjectUserModel:
         expected_str = f"ProjectUser: {user.username} - {project.name} " f"(role: {role.name})"
         assert str(project_user) == expected_str
 
-    def test_ordering(self):
+    def test_ordering(self, user_f):
         """Verify default queryset ordering by latest first."""
         user_class = get_user_model()
         user1 = user_class.objects.create_user(
@@ -202,7 +234,10 @@ class TestProjectUserModel:
         user2 = user_class.objects.create_user(
             username="user2", email="user2@example.com", password="12345"
         )
-        project = Project.objects.create(name="Test Project")
+        project = Project.objects.create(
+            name="Test Project",
+            created_by=user_f,
+        )
         role = Role.objects.create(name="Admin")
 
         project_user1 = ProjectUser.objects.create(project=project, user=user1, role=role)
@@ -212,13 +247,16 @@ class TestProjectUserModel:
         assert project_users[0] == project_user2
         assert project_users[1] == project_user1
 
-    def test_relationships(self):
+    def test_relationships(self, user_f):
         """Verify bidirectional relationships between User/Project/ProjectUser."""
         user_class = get_user_model()
         user = user_class.objects.create_user(
             username="user1", email="user1@example.com", password="12345"
         )
-        project = Project.objects.create(name="Test Project")
+        project = Project.objects.create(
+            name="Test Project",
+            created_by=user_f,
+        )
         role = Role.objects.create(name="Admin")
 
         project_user = ProjectUser.objects.create(project=project, user=user, role=role)
@@ -233,13 +271,16 @@ class TestProjectUserModel:
 
 @pytest.mark.django_db
 class TestTaskModel:
-    def test_task_creation(self):
+    def test_task_creation(self, user_f):
         """Test basic task creation with required fields and default statuses."""
         user_class = get_user_model()
         user = user_class.objects.create_user(
             username="user1", email="user1@example.com", password="12345"
         )
-        project = Project.objects.create(name="Test Project")
+        project = Project.objects.create(
+            name="Test Project",
+            created_by=user_f,
+        )
 
         task = Task.objects.create(
             title="Test Task", description="This is a test task", project=project, created_by=user
@@ -258,24 +299,30 @@ class TestTaskModel:
         assert task.created_at <= now()
         assert task.updated_at >= task.created_at
 
-    def test_str_representation(self):
+    def test_str_representation(self, user_f):
         """Check __str__ returns correct task identifier format."""
         user_class = get_user_model()
         user = user_class.objects.create_user(
             username="user1", email="user1@example.com", password="12345"
         )
-        project = Project.objects.create(name="Test Project")
+        project = Project.objects.create(
+            name="Test Project",
+            created_by=user_f,
+        )
 
         task = Task.objects.create(title="Test Task", project=project, created_by=user)
         assert str(task) == "Task: Test Task"
 
-    def test_ordering(self):
+    def test_ordering(self, user_f):
         """Verify default queryset ordering by latest first."""
         user_class = get_user_model()
         user = user_class.objects.create_user(
             username="user1", email="user1@example.com", password="12345"
         )
-        project = Project.objects.create(name="Test Project")
+        project = Project.objects.create(
+            name="Test Project",
+            created_by=user_f,
+        )
 
         task1 = Task.objects.create(title="Task 1", project=project, created_by=user)
         task2 = Task.objects.create(title="Task 2", project=project, created_by=user)
@@ -284,13 +331,16 @@ class TestTaskModel:
         assert tasks[0] == task2
         assert tasks[1] == task1
 
-    def test_updated_at_on_save(self):
+    def test_updated_at_on_save(self, user_f):
         """Check updated_at field auto-updates on task modification."""
         user_class = get_user_model()
         user = user_class.objects.create_user(
             username="user1", email="user1@example.com", password="12345"
         )
-        project = Project.objects.create(name="Test Project")
+        project = Project.objects.create(
+            name="Test Project",
+            created_by=user_f,
+        )
 
         task = Task.objects.create(title="Test Task", project=project, created_by=user)
         initial_updated_at = task.updated_at
@@ -300,7 +350,7 @@ class TestTaskModel:
 
         assert task.updated_at > initial_updated_at
 
-    def test_performers_and_subscribers_relationships(self):
+    def test_performers_and_subscribers_relationships(self, user_f):
         """Verify task-performer and task-subscriber many-to-many relationships."""
         user_class = get_user_model()
         user1 = user_class.objects.create_user(
@@ -309,7 +359,10 @@ class TestTaskModel:
         user2 = user_class.objects.create_user(
             username="user2", email="user2@example.com", password="12345"
         )
-        project = Project.objects.create(name="Test Project")
+        project = Project.objects.create(
+            name="Test Project",
+            created_by=user_f,
+        )
 
         task = Task.objects.create(title="Test Task", project=project, created_by=user1)
 
@@ -325,13 +378,16 @@ class TestTaskModel:
         assert user1 in task.subscribers.all()
         assert user2 in task.subscribers.all()
 
-    def test_unique_constraints_in_task_assignment(self):
+    def test_unique_constraints_in_task_assignment(self, user_f):
         """Test uniqueness constraint for task-performer assignments."""
         user_class = get_user_model()
         user = user_class.objects.create_user(
             username="user1", email="user1@example.com", password="12345"
         )
-        project = Project.objects.create(name="Test Project")
+        project = Project.objects.create(
+            name="Test Project",
+            created_by=user_f,
+        )
         task = Task.objects.create(title="Test Task", project=project, created_by=user)
 
         TaskAssignment.objects.create(task=task, user=user)
@@ -339,13 +395,16 @@ class TestTaskModel:
         with pytest.raises(IntegrityError):
             TaskAssignment.objects.create(task=task, user=user)
 
-    def test_unique_constraints_in_task_subscription(self):
+    def test_unique_constraints_in_task_subscription(self, user_f):
         """Test uniqueness constraint for task-subscriber relationships."""
         user_class = get_user_model()
         user = user_class.objects.create_user(
             username="user1", email="user1@example.com", password="12345"
         )
-        project = Project.objects.create(name="Test Project")
+        project = Project.objects.create(
+            name="Test Project",
+            created_by=user_f,
+        )
         task = Task.objects.create(title="Test Task", project=project, created_by=user)
 
         TaskSubscription.objects.create(task=task, user=user)
@@ -356,13 +415,16 @@ class TestTaskModel:
 
 @pytest.mark.django_db
 class TestTaskAssignmentModel:
-    def test_task_assignment_creation(self):
+    def test_task_assignment_creation(self, user_f):
         """Test creation of task-performer assignment with timestamp validation."""
         user_class = get_user_model()
         user = user_class.objects.create_user(
             username="user1", email="user1@example.com", password="12345"
         )
-        project = Project.objects.create(name="Test Project")
+        project = Project.objects.create(
+            name="Test Project",
+            created_by=user_f,
+        )
         task = Task.objects.create(title="Test Task", project=project, created_by=user)
 
         assignment = TaskAssignment.objects.create(task=task, user=user)
@@ -372,13 +434,16 @@ class TestTaskAssignmentModel:
         assert assignment.assigned_at is not None
         assert assignment.assigned_at <= now()
 
-    def test_str_representation(self):
+    def test_str_representation(self, user_f):
         """Check __str__ returns correct task-assignment identifier format."""
         user_class = get_user_model()
         user = user_class.objects.create_user(
             username="user1", email="user1@example.com", password="12345"
         )
-        project = Project.objects.create(name="Test Project")
+        project = Project.objects.create(
+            name="Test Project",
+            created_by=user_f,
+        )
         task = Task.objects.create(title="Test Task", project=project, created_by=user)
 
         assignment = TaskAssignment.objects.create(task=task, user=user)
@@ -387,13 +452,16 @@ class TestTaskAssignmentModel:
 
 @pytest.mark.django_db
 class TestTaskSubscriptionModel:
-    def test_task_subscription_creation(self):
+    def test_task_subscription_creation(self, user_f):
         """Test creation of task-subscriber relationship with validity checks."""
         user_class = get_user_model()
         user = user_class.objects.create_user(
             username="user1", email="user1@example.com", password="12345"
         )
-        project = Project.objects.create(name="Test Project")
+        project = Project.objects.create(
+            name="Test Project",
+            created_by=user_f,
+        )
         task = Task.objects.create(title="Test Task", project=project, created_by=user)
 
         subscription = TaskSubscription.objects.create(task=task, user=user)
@@ -401,13 +469,16 @@ class TestTaskSubscriptionModel:
         assert subscription.task == task
         assert subscription.user == user
 
-    def test_str_representation(self):
+    def test_str_representation(self, user_f):
         """Check __str__ returns correct task-subscription identifier format."""
         user_class = get_user_model()
         user = user_class.objects.create_user(
             username="user1", email="user1@example.com", password="12345"
         )
-        project = Project.objects.create(name="Test Project")
+        project = Project.objects.create(
+            name="Test Project",
+            created_by=user_f,
+        )
         task = Task.objects.create(title="Test Task", project=project, created_by=user)
 
         subscription = TaskSubscription.objects.create(task=task, user=user)
@@ -416,13 +487,16 @@ class TestTaskSubscriptionModel:
 
 @pytest.mark.django_db
 class TestNotificationModel:
-    def test_notification_creation(self):
+    def test_notification_creation(self, user_f):
         """Test basic notification creation with default status values."""
         user_class = get_user_model()
         user = user_class.objects.create_user(
             username="user1", email="user1@example.com", password="12345"
         )
-        project = Project.objects.create(name="Test Project")
+        project = Project.objects.create(
+            name="Test Project",
+            created_by=user_f,
+        )
         task = Task.objects.create(title="Test Task", project=project, created_by=user)
 
         notification = Notification.objects.create(
@@ -437,13 +511,16 @@ class TestNotificationModel:
         assert notification.sent_at is not None
         assert notification.sent_at <= now()
 
-    def test_str_representation(self):
+    def test_str_representation(self, user_f):
         """Check __str__ returns correct notification identifier format."""
         user_class = get_user_model()
         user = user_class.objects.create_user(
             username="user1", email="user1@example.com", password="12345"
         )
-        project = Project.objects.create(name="Test Project")
+        project = Project.objects.create(
+            name="Test Project",
+            created_by=user_f,
+        )
         task = Task.objects.create(title="Test Task", project=project, created_by=user)
 
         notification = Notification.objects.create(
@@ -452,13 +529,16 @@ class TestNotificationModel:
         expected_str = f"Notification: {task.title} - {user.username}"
         assert str(notification) == expected_str
 
-    def test_ordering(self):
+    def test_ordering(self, user_f):
         """Verify default queryset ordering by latest first."""
         user_class = get_user_model()
         user = user_class.objects.create_user(
             username="user1", email="user1@example.com", password="12345"
         )
-        project = Project.objects.create(name="Test Project")
+        project = Project.objects.create(
+            name="Test Project",
+            created_by=user_f,
+        )
         task1 = Task.objects.create(title="Task 1", project=project, created_by=user)
         task2 = Task.objects.create(title="Task 2", project=project, created_by=user)
 
@@ -473,13 +553,16 @@ class TestNotificationModel:
         assert notifications[0] == notification2
         assert notifications[1] == notification1
 
-    def test_default_is_sent(self):
+    def test_default_is_sent(self, user_f):
         """Check is_sent field defaults to False on creation."""
         user_class = get_user_model()
         user = user_class.objects.create_user(
             username="user1", email="user1@example.com", password="12345"
         )
-        project = Project.objects.create(name="Test Project")
+        project = Project.objects.create(
+            name="Test Project",
+            created_by=user_f,
+        )
         task = Task.objects.create(title="Test Task", project=project, created_by=user)
 
         notification = Notification.objects.create(
@@ -487,13 +570,16 @@ class TestNotificationModel:
         )
         assert notification.is_sent is False
 
-    def test_relationships(self):
+    def test_relationships(self, user_f):
         """Verify bidirectional relationships between User/Task/Notification."""
         user_class = get_user_model()
         user = user_class.objects.create_user(
             username="user1", email="user1@example.com", password="12345"
         )
-        project = Project.objects.create(name="Test Project")
+        project = Project.objects.create(
+            name="Test Project",
+            created_by=user_f,
+        )
         task = Task.objects.create(title="Test Task", project=project, created_by=user)
 
         notification = Notification.objects.create(
@@ -509,7 +595,7 @@ class TestNotificationModel:
 
 @pytest.mark.django_db
 class TestInvitationModel:
-    def test_invitation_creation(self):
+    def test_invitation_creation(self, user_f):
         """Test invitation creation with all required fields and defaults."""
         user_class = get_user_model()
         invited_by = user_class.objects.create_user(
@@ -518,7 +604,10 @@ class TestInvitationModel:
         invited_user = user_class.objects.create_user(
             username="invitee", email="invitee@example.com", password="12345"
         )
-        project = Project.objects.create(name="Test Project")
+        project = Project.objects.create(
+            name="Test Project",
+            created_by=user_f,
+        )
         role = Role.objects.create(name="Member")
 
         invitation = Invitation.objects.create(
@@ -541,7 +630,7 @@ class TestInvitationModel:
         assert invitation.created_at is not None
         assert invitation.created_at <= now()
 
-    def test_str_representation(self):
+    def test_str_representation(self, user_f):
         """Check __str__ returns detailed invitation information format."""
         user_class = get_user_model()
         invited_by = user_class.objects.create_user(
@@ -550,7 +639,10 @@ class TestInvitationModel:
         invited_user = user_class.objects.create_user(
             username="invitee", email="invitee@example.com", password="12345"
         )
-        project = Project.objects.create(name="Test Project")
+        project = Project.objects.create(
+            name="Test Project",
+            created_by=user_f,
+        )
         role = Role.objects.create(name="Member")
 
         invitation = Invitation.objects.create(
@@ -567,7 +659,7 @@ class TestInvitationModel:
         )
         assert str(invitation) == expected_str
 
-    def test_ordering(self):
+    def test_ordering(self, user_f):
         """Verify default queryset ordering by latest first."""
         user_class = get_user_model()
         invited_by = user_class.objects.create_user(
@@ -579,7 +671,10 @@ class TestInvitationModel:
         invited_user2 = user_class.objects.create_user(
             username="invitee2", email="invitee2@example.com", password="12345"
         )
-        project = Project.objects.create(name="Test Project")
+        project = Project.objects.create(
+            name="Test Project",
+            created_by=user_f,
+        )
         role = Role.objects.create(name="Member")
 
         invitation1 = Invitation.objects.create(
@@ -603,7 +698,7 @@ class TestInvitationModel:
         assert invitations[0] == invitation2
         assert invitations[1] == invitation1
 
-    def test_default_accepted(self):
+    def test_default_accepted(self, user_f):
         """Check accepted field defaults to False on creation."""
         user_class = get_user_model()
         invited_by = user_class.objects.create_user(
@@ -612,7 +707,10 @@ class TestInvitationModel:
         invited_user = user_class.objects.create_user(
             username="invitee", email="invitee@example.com", password="12345"
         )
-        project = Project.objects.create(name="Test Project")
+        project = Project.objects.create(
+            name="Test Project",
+            created_by=user_f,
+        )
         role = Role.objects.create(name="Member")
 
         invitation = Invitation.objects.create(
@@ -625,7 +723,7 @@ class TestInvitationModel:
         )
         assert invitation.accepted is False
 
-    def test_relationships(self):
+    def test_relationships(self, user_f):
         """Verify bidirectional relationships between Invitation/Project/Users."""
         user_class = get_user_model()
         invited_by = user_class.objects.create_user(
@@ -634,7 +732,10 @@ class TestInvitationModel:
         invited_user = user_class.objects.create_user(
             username="invitee", email="invitee@example.com", password="12345"
         )
-        project = Project.objects.create(name="Test Project")
+        project = Project.objects.create(
+            name="Test Project",
+            created_by=user_f,
+        )
         role = Role.objects.create(name="Member")
 
         invitation = Invitation.objects.create(
@@ -655,7 +756,7 @@ class TestInvitationModel:
         assert invitation in invited_by.sent_invitations.all()
         assert invitation in invited_user.received_invitations.all()
 
-    def test_expiration(self):
+    def test_expiration(self, user_f):
         """Verify invitation expiration timestamp validation logic."""
         user_class = get_user_model()
         invited_by = user_class.objects.create_user(
@@ -664,7 +765,10 @@ class TestInvitationModel:
         invited_user = user_class.objects.create_user(
             username="invitee", email="invitee@example.com", password="12345"
         )
-        project = Project.objects.create(name="Test Project")
+        project = Project.objects.create(
+            name="Test Project",
+            created_by=user_f,
+        )
         role = Role.objects.create(name="Member")
 
         invitation = Invitation.objects.create(
@@ -680,26 +784,32 @@ class TestInvitationModel:
 
 @pytest.mark.django_db
 class TestAttachmentModel:
-    def test_attachment_creation(self):
+    def test_attachment_creation(self, user_f):
         """Test basic attachment creation with required fields validation."""
         user_class = get_user_model()
         user = user_class.objects.create_user(
             username="user1", email="user1@example.com", password="12345"
         )
-        project = Project.objects.create(name="Test Project")
+        project = Project.objects.create(
+            name="Test Project",
+            created_by=user_f,
+        )
         task = Task.objects.create(title="Test Task", project=project, created_by=user)
         attachment = Attachment.objects.create(task=task, file_url="https://example.com/file.pdf")
         assert isinstance(attachment.id, UUID)
         assert attachment.task == task
         assert attachment.file_url == "https://example.com/file.pdf"
 
-    def test_unique_constraint(self):
+    def test_unique_constraint(self, user_f):
         """Verify uniqueness constraint for task-attachment relationships."""
         user_class = get_user_model()
         user = user_class.objects.create_user(
             username="user1", email="user1@example.com", password="12345"
         )
-        project = Project.objects.create(name="Test Project")
+        project = Project.objects.create(
+            name="Test Project",
+            created_by=user_f,
+        )
         task = Task.objects.create(title="Test Task", project=project, created_by=user)
         Attachment.objects.create(task=task, file_url="https://example.com/file1.pdf")
         with pytest.raises(IntegrityError):
@@ -710,24 +820,30 @@ class TestAttachmentModel:
         with pytest.raises(IntegrityError):
             Attachment.objects.create()
 
-    def test_str_representation(self):
+    def test_str_representation(self, user_f):
         """Check __str__ returns correct attachment identifier format."""
         user_class = get_user_model()
         user = user_class.objects.create_user(
             username="user1", email="user1@example.com", password="12345"
         )
-        project = Project.objects.create(name="Test Project")
+        project = Project.objects.create(
+            name="Test Project",
+            created_by=user_f,
+        )
         task = Task.objects.create(title="Test Task", project=project, created_by=user)
         attachment = Attachment.objects.create(task=task, file_url="https://example.com/file.pdf")
         assert str(attachment) == "Attachment: to Test Task"
 
-    def test_related_name(self):
+    def test_related_name(self, user_f):
         """Verify related_name configuration for task-attachment relationship."""
         user_class = get_user_model()
         user = user_class.objects.create_user(
             username="user1", email="user1@example.com", password="12345"
         )
-        project = Project.objects.create(name="Test Project")
+        project = Project.objects.create(
+            name="Test Project",
+            created_by=user_f,
+        )
         task = Task.objects.create(title="Test Task", project=project, created_by=user)
         attachment = Attachment.objects.create(task=task, file_url="https://example.com/file.pdf")
         assert task.attachment == attachment
