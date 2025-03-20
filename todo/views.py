@@ -4,7 +4,7 @@ from rest_framework import filters, mixins, viewsets
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.viewsets import GenericViewSet
 
-from todo.filters import TaskStatusFilterBackend, TaskTitleFilterBackend
+from todo.filters import TaskFilterBackend
 from todo.models import Permission, Project, ProjectUser, Role, Task
 from todo.pagination import StandardPagination
 from todo.permissions import (
@@ -61,7 +61,7 @@ class TaskViewSet(viewsets.ModelViewSet):
     queryset = Task.objects.all()
     serializer_class = TaskSerializer
     pagination_class = StandardPagination
-    filter_backends = [TaskTitleFilterBackend, TaskStatusFilterBackend, filters.OrderingFilter]
+    filter_backends = [TaskFilterBackend, filters.OrderingFilter]
     ordering_fields = ["created_at", "title"]
     permission_classes = [TaskPermission]
 
