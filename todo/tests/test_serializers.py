@@ -116,19 +116,11 @@ class TestRoleSerializer:
         }
         mock_validate.return_value = data
 
-        print("Перед инициализацией сериалайзера")
-
         serializer = RoleSerializer(data=data)
-
-        print("Перед валидацией")
 
         assert serializer.is_valid()
 
-        print("Перед сохранением")
-
         role = serializer.save()
-
-        print("Перед проверками")
 
         mock_create.assert_called_once_with(name="New Role")
         role.permissions.set.assert_called_once_with(
