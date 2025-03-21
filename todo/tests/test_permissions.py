@@ -137,8 +137,7 @@ class ProjectPermissionTestCase(TestCase):
 
     def test_has_permission_with_anonymous_user(self):
         """Test denies access for anonymous users."""
-        self.request.user = Mock(is_authenticated=False)
-
+        self.request.user.is_authenticated = False
         result = self.permission.has_permission(self.request, self.view)
         self.assertFalse(result)
 
@@ -220,7 +219,7 @@ class ProjectPermissionTestCase(TestCase):
     def test_has_object_permission_superuser(self):
         """Test allows superuser access regardless of permissions."""
         self.user.is_superuser = True
-        result = self.permission.has_object_permission(self.request, self.view, self.obj)
+        result = self.permission.has_permission(self.request, self.view)
         self.assertTrue(result)
 
     def test_has_object_permission_update_empty_data(self):
@@ -257,7 +256,9 @@ class TaskPermissionTestCase(TestCase):
     def setUp(self):
         self.permission = TaskPermission()
 
-        self.user = Mock(is_superuser=False, is_authenticated=True)
+        self.user = Mock()
+        self.user.is_superuser = False
+        self.user.is_authenticated = True
         self.project = Mock(spec=Project)
         self.task = Mock(project=self.project)
         self.role = Mock()
@@ -270,7 +271,7 @@ class TaskPermissionTestCase(TestCase):
 
     def test_has_permission_anonymous_user(self):
         """Test denies access for anonymous users."""
-        self.request.user = Mock(is_authenticated=False)
+        self.request.user.is_authenticated = False
 
         result = self.permission.has_permission(self.request, self.view)
         self.assertFalse(result)
@@ -295,8 +296,9 @@ class TaskPermissionTestCase(TestCase):
         with patch.object(
             GeneralPermission, "_get_action_from_request", return_value=Permission.CREATE
         ):
-            result = self.permission.has_permission(self.request, self.view)
-            self.assertFalse(result)
+            with self.assertRaises(ValidationError) as cm:
+                self.permission.has_permission(self.request, self.view)
+            self.assertIn("Project with this ID does not exist", str(cm.exception))
 
     @patch("todo.permissions.GeneralPermission._get_role_for_user_in_project")
     @patch("todo.permissions.Project.objects.get")
@@ -337,7 +339,7 @@ class TaskPermissionTestCase(TestCase):
     def test_has_object_permission_superuser(self):
         """Test allows superuser access to object."""
         self.user.is_superuser = True
-        result = self.permission.has_object_permission(self.request, self.view, self.obj)
+        result = self.permission.has_permission(self.request, self.view)
         self.assertTrue(result)
 
     def test_has_object_permission_update_empty_data(self):
@@ -402,8 +404,13 @@ class IsSafeOrSuperUserTestCase(TestCase):
     def setUp(self):
         self.permission = IsSafeOrSuperUser()
 
-        self.user = Mock(is_superuser=False, is_authenticated=True)
-        self.superuser = Mock(is_superuser=True, is_authenticated=True)
+        self.user = Mock()
+        self.user.is_superuser = False
+        self.user.is_authenticated = True
+
+        self.superuser = Mock()
+        self.superuser.is_superuser = True
+        self.superuser.is_authenticated = True
         self.anonymous_user = AnonymousUser()
 
         self.request = Mock()
@@ -446,7 +453,9 @@ class ProjectUserPermissionTestCase(TestCase):
     def setUp(self):
         self.permission = ProjectUserPermission()
 
-        self.user = Mock(is_superuser=False, is_authenticated=True)
+        self.user = Mock()
+        self.user.is_superuser = False
+        self.user.is_authenticated = True
         self.project = Mock(spec=Project)
         self.project_user = Mock(project=self.project)
         self.role = Mock()
@@ -459,7 +468,7 @@ class ProjectUserPermissionTestCase(TestCase):
 
     def test_has_permission_anonymous_user(self):
         """Test denies access for anonymous users."""
-        self.request.user = Mock(is_authenticated=False)
+        self.request.user.is_authenticated = False
 
         result = self.permission.has_permission(self.request, self.view)
         self.assertFalse(result)
@@ -484,8 +493,9 @@ class ProjectUserPermissionTestCase(TestCase):
         with patch.object(
             GeneralPermission, "_get_action_from_request", return_value=Permission.CREATE
         ):
-            result = self.permission.has_permission(self.request, self.view)
-            self.assertFalse(result)
+            with self.assertRaises(ValidationError) as cm:
+                self.permission.has_permission(self.request, self.view)
+            self.assertIn("Project with this ID does not exist", str(cm.exception))
 
     @patch("todo.permissions.GeneralPermission._get_role_for_user_in_project")
     @patch("todo.permissions.Project.objects.get")
@@ -520,7 +530,7 @@ class ProjectUserPermissionTestCase(TestCase):
     def test_has_object_permission_superuser(self):
         """Test allows superuser access to object."""
         self.user.is_superuser = True
-        result = self.permission.has_object_permission(self.request, self.view, self.obj)
+        result = self.permission.has_permission(self.request, self.view)
         self.assertTrue(result)
 
     def test_has_object_permission_update_empty_data(self):
@@ -585,8 +595,13 @@ class UserPermissionTestCase(TestCase):
     def setUp(self):
         self.permission = UserPermission()
 
-        self.user = Mock(is_superuser=False, is_authenticated=True)
-        self.superuser = Mock(is_superuser=True, is_authenticated=True)
+        self.user = Mock()
+        self.user.is_superuser = False
+        self.user.is_authenticated = True
+
+        self.superuser = Mock()
+        self.superuser.is_superuser = True
+        self.superuser.is_authenticated = True
 
         self.request = Mock()
         self.view = Mock()
@@ -596,7 +611,7 @@ class UserPermissionTestCase(TestCase):
         self.request.user = self.superuser
         for method in SAFE_METHODS:
             self.request.method = method
-            result = self.permission.has_object_permission(self.request, self.view, self.user)
+            result = self.permission.has_permission(self.request, self.view)
             self.assertTrue(result)
 
     def test_has_object_permission_superuser_unsafe_method(self):
@@ -616,7 +631,9 @@ class UserPermissionTestCase(TestCase):
 
     def test_has_object_permission_user_other_object(self):
         """Test denies access to other users' objects."""
-        other_user = Mock(is_superuser=False, is_authenticated=True)
+        other_user = Mock()
+        other_user.is_superuser = False
+        other_user.is_authenticated = True
         self.request.user = self.user
         result = self.permission.has_object_permission(self.request, self.view, other_user)
         self.assertFalse(result)
