@@ -296,8 +296,9 @@ class TaskPermissionTestCase(TestCase):
         with patch.object(
             GeneralPermission, "_get_action_from_request", return_value=Permission.CREATE
         ):
-            result = self.permission.has_permission(self.request, self.view)
-            self.assertFalse(result)
+            with self.assertRaises(ValidationError) as cm:
+                self.permission.has_permission(self.request, self.view)
+            self.assertIn("Project with this ID does not exist", str(cm.exception))
 
     @patch("todo.permissions.GeneralPermission._get_role_for_user_in_project")
     @patch("todo.permissions.Project.objects.get")
@@ -492,8 +493,9 @@ class ProjectUserPermissionTestCase(TestCase):
         with patch.object(
             GeneralPermission, "_get_action_from_request", return_value=Permission.CREATE
         ):
-            result = self.permission.has_permission(self.request, self.view)
-            self.assertFalse(result)
+            with self.assertRaises(ValidationError) as cm:
+                self.permission.has_permission(self.request, self.view)
+            self.assertIn("Project with this ID does not exist", str(cm.exception))
 
     @patch("todo.permissions.GeneralPermission._get_role_for_user_in_project")
     @patch("todo.permissions.Project.objects.get")

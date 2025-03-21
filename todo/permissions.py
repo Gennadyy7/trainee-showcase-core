@@ -117,8 +117,10 @@ class GeneralPermission(BasePermission):
                         action=Permission.CREATE, target_model=self.TARGET_MODEL
                     ).exists()
                 )
-            except Project.DoesNotExist:
-                return False
+            except Project.DoesNotExist as exc:
+                raise ValidationError(
+                    {"project": ["Project with this ID does not exist."]}
+                ) from exc
         return True
 
 
