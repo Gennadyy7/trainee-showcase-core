@@ -5,41 +5,15 @@ import pytest
 from todo.models import Permission, Role
 from todo.serializers import ProjectSerializer, ProjectUserSerializer, RoleSerializer
 
+from .constants import (
+    PROJECT_SERIALIZER_DATA,
+    PROJECT_USER_CREATE_DATA,
+    ROLE_SERIALIZER_DATA,
+)
+
 
 class TestProjectSerializer:
-    @pytest.mark.parametrize(
-        "input_data, expected_output",
-        [
-            (
-                {"name": "Test Project"},
-                {
-                    "id": "mocked-uuid",
-                    "name": "Test Project",
-                    "description": None,
-                    "logo_url": None,
-                    "created_at": "mocked-datetime",
-                    "updated_at": "mocked-datetime",
-                    "users": [],
-                },
-            ),
-            (
-                {
-                    "name": "Full Project",
-                    "description": "This is a full project",
-                    "logo_url": "http://example.com/logo.png",
-                },
-                {
-                    "id": "mocked-uuid",
-                    "name": "Full Project",
-                    "description": "This is a full project",
-                    "logo_url": "http://example.com/logo.png",
-                    "created_at": "mocked-datetime",
-                    "updated_at": "mocked-datetime",
-                    "users": [],
-                },
-            ),
-        ],
-    )
+    @pytest.mark.parametrize("input_data, expected_output", PROJECT_SERIALIZER_DATA)
     def test_serialization(self, input_data, expected_output):
         """Test project serialization with minimal and full input data scenarios."""
         mock_project = MagicMock()
@@ -57,26 +31,7 @@ class TestProjectSerializer:
 
 
 class TestRoleSerializer:
-    @pytest.mark.parametrize(
-        "input_data, expected_output",
-        [
-            (
-                {"name": "Editor", "permissions": []},
-                {"id": "mocked-uuid", "name": "Editor", "permissions": []},
-            ),
-            (
-                {
-                    "name": "Admin",
-                    "permissions": ["mock-permission-id-1", "mock-permission-id-2"],
-                },
-                {
-                    "id": "mocked-uuid",
-                    "name": "Admin",
-                    "permissions": ["mock-permission-id-1", "mock-permission-id-2"],
-                },
-            ),
-        ],
-    )
+    @pytest.mark.parametrize("input_data, expected_output", ROLE_SERIALIZER_DATA)
     def test_serialization(self, input_data, expected_output):
         """Test role serialization including permission handling for different configurations."""
         mock_role = MagicMock(spec=Role)
@@ -165,15 +120,9 @@ class TestProjectUserSerializer:
         mock_project_user.joined_at = "mocked-datetime"
         mock_create.return_value = mock_project_user
 
-        data = {
-            "user": "mocked-user",
-            "role": "mocked-role",
-            "project": "mocked-project",
-        }
+        mock_validate.return_value = PROJECT_USER_CREATE_DATA
 
-        mock_validate.return_value = data
-
-        serializer = ProjectUserSerializer(data=data)
+        serializer = ProjectUserSerializer(data=PROJECT_USER_CREATE_DATA)
 
         assert serializer.is_valid()
 
