@@ -23,7 +23,7 @@ from rest_framework.authtoken.views import (  # Delete if test authentication is
 
 urlpatterns = [
     path("admin/", admin.site.urls),
-    path("api/todo/", include("todo.urls")),
+    path("api/v1/todo/", include("todo.urls")),
     path(
         "auth/", obtain_auth_token, name="api_token_auth"
     ),  # Delete if test authentication is not required
