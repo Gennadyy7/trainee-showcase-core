@@ -49,7 +49,7 @@ class RoleSerializer(serializers.ModelSerializer):
 
     def update(self, instance, validated_data):
         """Update role instance with new name and permissions."""
-        permission_ids = validated_data.pop("permissions", None)
+        permission_ids = validated_data.get("permissions")
         instance.name = validated_data.get("name", instance.name)
 
         if permission_ids:
