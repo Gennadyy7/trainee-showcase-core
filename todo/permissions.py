@@ -80,17 +80,18 @@ class GeneralPermission(BasePermission):
             if not request.data:
                 return False
             updated_fields = request.data.keys()
-
-            def check_field_permission(field_name):
-                value = request.data.get(field_name)
-                if value is None:
-                    return self._check_obj_permissions(
-                        user, Permission.NULLIFY_FIELD, obj, field_name
-                    )
-                return self._check_obj_permissions(user, Permission.EDIT_FIELD, obj, field_name)
-
-            return all(check_field_permission(field_name) for field_name in updated_fields)
+            return all(
+                self._check_field_permission(user, obj, field_name, request.data)
+                for field_name in updated_fields
+            )
         return self._check_obj_permissions(user, action, obj)
+
+    def _check_field_permission(self, user, obj, field_name, data):
+        """Verify user permissions for specific field actions."""
+        value = data.get(field_name)
+        if value is None:
+            return self._check_obj_permissions(user, Permission.NULLIFY_FIELD, obj, field_name)
+        return self._check_obj_permissions(user, Permission.EDIT_FIELD, obj, field_name)
 
     def has_permission(self, request, view):  # pylint: disable=W0613
         """Check global permissions for actions."""
