@@ -655,7 +655,7 @@ class TestInvitationModel:
         )
         expected_str = (
             f"Invitation: from {invited_by.username} to {invited_user.username} "
-            f"on {project.name} in {role.name}"
+            f"on {project.name} as {role.name}"
         )
         assert str(invitation) == expected_str
 

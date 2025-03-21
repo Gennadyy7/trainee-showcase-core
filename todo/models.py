@@ -146,7 +146,11 @@ class Invitation(models.Model):
     invited_user = models.ForeignKey(
         User, on_delete=models.CASCADE, related_name="received_invitations"
     )
-    role = models.ForeignKey("Role", on_delete=models.CASCADE)
+    role = models.ForeignKey(
+        "Role",
+        on_delete=models.CASCADE,
+        help_text="The role assigned to the invited user in the project.",
+    )
     token = models.CharField(max_length=255)
     expires_at = models.DateTimeField()
     accepted = models.BooleanField(default=False)
@@ -159,7 +163,7 @@ class Invitation(models.Model):
     def __str__(self):
         return (
             f"Invitation: from {self.invited_by.username} to {self.invited_user.username} "
-            f"on {self.project.name} in {self.role.name}"
+            f"on {self.project.name} as {self.role.name}"
         )
 
 
