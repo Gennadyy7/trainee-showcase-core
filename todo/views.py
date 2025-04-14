@@ -1,18 +1,18 @@
+from typing import List, Type
+
 from django.contrib.auth import get_user_model
 from django.db.models import Q
 from django.db.transaction import atomic
 from django.utils import timezone
 from rest_framework import filters, mixins, status, viewsets
-from rest_framework.authtoken.models import Token
 from rest_framework.decorators import action
-from rest_framework.permissions import IsAuthenticated
+from rest_framework.permissions import BasePermission, IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.viewsets import GenericViewSet
 
 from todo.filters import TaskFilterBackend
 from todo.models import (
     Invitation,
-    Notification,
     Permission,
     Project,
     ProjectUser,
@@ -27,7 +27,6 @@ from todo.permissions import (
     ProjectPermission,
     ProjectUserPermission,
     TaskPermission,
-    UserPermission,
 )
 from todo.serializers import (
     InvitationSerializer,
@@ -36,7 +35,7 @@ from todo.serializers import (
     ProjectUserSerializer,
     RoleSerializer,
     TaskSerializer,
-    UserSerializer,
+    UserRegistrationSerializer,
 )
 
 
@@ -115,34 +114,10 @@ class ProjectUserViewSet(viewsets.ModelViewSet):
     permission_classes = [ProjectUserPermission]
 
 
-class UserViewSet(viewsets.ModelViewSet):
+class UserRegistrationViewSet(mixins.CreateModelMixin, GenericViewSet):
     queryset = get_user_model().objects.all()
-    serializer_class = UserSerializer
-    permission_classes = [UserPermission]
-
-    # Delete it when you don't need it
-    def get_queryset(self):
-        """..."""
-        qs = super().get_queryset()
-        print(Notification.objects.all())
-        users = get_user_model().objects.all()
-        for user in users:
-            token, _ = Token.objects.get_or_create(user=user)
-            print(f"User {user.username} token: {token.key}")
-        return qs
-
-    # Delete it when you don't need it
-    def create(self, request, *args, **kwargs):
-        """
-        ...
-        """
-        response = super().create(request, *args, **kwargs)
-        user_id = response.data.get("id")
-        user = get_user_model().objects.filter(id=user_id).first()
-        if user:
-            token, _ = Token.objects.get_or_create(user=user)
-            print(f"User {user.username} token: {token.key}")
-        return response
+    serializer_class = UserRegistrationSerializer
+    permission_classes: List[Type[BasePermission]] = []
 
 
 class InvitationViewSet(

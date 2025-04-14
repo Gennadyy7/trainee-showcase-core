@@ -138,17 +138,23 @@ STATIC_URL = "static/"
 DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
 
 AUTH_USER_MODEL = "todo.User"
+AUTHENTICATION_BACKENDS = ["todo.backends.ExternalAuthBackend"]
 
 # Delete if test authentication is not required
 REST_FRAMEWORK = {
-    "DEFAULT_AUTHENTICATION_CLASSES": [
-        "rest_framework.authentication.TokenAuthentication",
-    ],
+    "DEFAULT_AUTHENTICATION_CLASSES": (
+        "rest_framework_simplejwt.authentication.JWTAuthentication",
+    ),
     "DEFAULT_PERMISSION_CLASSES": [
         "rest_framework.permissions.IsAuthenticated",
     ],
 }
 
+SIMPLE_JWT = {
+    "SIGNING_KEY": env("SIGNING_KEY"),
+    "USER_ID_FIELD": "id",
+    "USER_ID_CLAIM": "sub",
+}
 
 # CELERY SETTINGS
 
@@ -173,3 +179,12 @@ AWS_SES_REGION_NAME = env("AWS_REGION", default="us-east-1")
 AWS_SES_REGION_ENDPOINT = env("AWS_SES_ENDPOINT_URL", default="http://localstack:4566")
 
 INVITATION_EXPIRATION_DELTA = env.int("INVITATION_EXPIRATION_DELTA", default=7)
+
+
+AUTH_SERVICE_URL = "http://localhost:8000"
+USERS_ME_PATH = "/users/me"
+
+KAFKA_BOOTSTRAP_SERVERS = "kafka:29092"
+KAFKA_AUTH_TO_CORE_TOPIC = "auth-core"
+KAFKA_CORE_TO_AUTH_TOPIC = "core-auth"
+KAFKA_CONSUMER_GROUP = "core-service-group"

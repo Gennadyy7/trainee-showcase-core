@@ -1,6 +1,11 @@
 from django.contrib import admin
-from django.contrib.auth.admin import UserAdmin
 
 from todo.models import User
 
-admin.site.register(User, UserAdmin)
+
+@admin.register(User)
+class CustomUserAdmin(admin.ModelAdmin):
+    fields = ("id", "avatar_url", "is_staff")
+    list_display = ("id", "avatar_url", "is_staff")
+    search_fields = ("id",)
+    ordering = ("id",)

@@ -8,7 +8,7 @@ from .views import (
     ProjectViewSet,
     RoleViewSet,
     TaskViewSet,
-    UserViewSet,
+    UserRegistrationViewSet,
 )
 
 router = routers.DefaultRouter()
@@ -17,7 +17,7 @@ router.register(r"tasks", TaskViewSet, basename="task")
 router.register(r"roles", RoleViewSet, basename="role")
 router.register(r"permissions", PermissionViewSet, basename="permission")
 router.register(r"projectusers", ProjectUserViewSet, basename="projectuser")
-router.register(r"users", UserViewSet, basename="user")
+router.register(r"user_registration", UserRegistrationViewSet, basename="user_registration")
 router.register(r"invitations", InvitationViewSet, basename="invitation")
 
 urlpatterns = [

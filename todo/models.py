@@ -1,23 +1,37 @@
 import uuid
+from typing import List
 
-from django.contrib.auth.models import AbstractUser
 from django.db import models
 from rest_framework.exceptions import ValidationError
 
 
-class User(AbstractUser):
-    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
-    email = models.EmailField(unique=True)
-    username = models.CharField(max_length=150, unique=True)
-    date_joined = models.DateTimeField(auto_now_add=True)
-    updated_at = models.DateTimeField(auto_now=True)
+class User(models.Model):
+    id = models.UUIDField(primary_key=True)
     avatar_url = models.URLField(null=True, blank=True)
+    is_staff = models.BooleanField(default=False)
 
-    class Meta:
-        ordering = ["-date_joined"]
+    USERNAME_FIELD = "id"
+    REQUIRED_FIELDS: List[str] = []
 
     def __str__(self):
-        return f"User: {self.username} {self.email}"
+        """
+        Return a string representation of the User instance.
+        """
+        return f"User: {self.id}"
+
+    @property
+    def is_anonymous(self):
+        """
+        Check if the user is anonymous.
+        """
+        return False
+
+    @property
+    def is_authenticated(self):
+        """
+        Check if the user is authenticated.
+        """
+        return True
 
 
 class Project(models.Model):
@@ -51,9 +65,7 @@ class ProjectUser(models.Model):
         ]
 
     def __str__(self):
-        return (
-            f"ProjectUser: {self.user.username} - {self.project.name} " f"(role: {self.role.name})"
-        )
+        return f"ProjectUser: {self.user.id} - {self.project.name} " f"(role: {self.role.name})"
 
 
 class Task(models.Model):
@@ -121,7 +133,7 @@ class TaskAssignment(models.Model):
         ]
 
     def __str__(self):
-        return f"TaskAssignment: {self.task.title} - {self.user.username}"
+        return f"TaskAssignment: {self.task.title} - {self.user.id}"
 
 
 class Notification(models.Model):
@@ -136,7 +148,7 @@ class Notification(models.Model):
         ordering = ["-sent_at"]
 
     def __str__(self):
-        return f"Notification: {self.task.title} - {self.recipient.username}"
+        return f"Notification: {self.task.title} - {self.recipient.id}"
 
 
 class Invitation(models.Model):
@@ -162,7 +174,7 @@ class Invitation(models.Model):
 
     def __str__(self):
         return (
-            f"Invitation: from {self.invited_by.username} to {self.invited_user.username} "
+            f"Invitation: from {self.invited_by.id} to {self.invited_user.id} "
             f"on {self.project.name} as {self.role.name}"
         )
 
@@ -187,7 +199,7 @@ class TaskSubscription(models.Model):
         ]
 
     def __str__(self):
-        return f"TaskSubscription: of {self.user.username} to {self.task.title}"
+        return f"TaskSubscription: of {self.user.id} to {self.task.title}"
 
 
 class Role(models.Model):

@@ -6,6 +6,8 @@ from django.contrib.auth import get_user_model
 from django.utils import timezone
 from rest_framework import serializers
 
+from core.kafka_utils import KafkaConsumer, KafkaProducer
+from todo.message_handlers import handle_user_created
 from todo.models import Invitation, Permission, Project, ProjectUser, Role, Task
 from todo.tasks import send_invitation_email
 
@@ -66,24 +68,34 @@ class ProjectUserSerializer(serializers.ModelSerializer):
         fields = ["id", "user", "role", "project", "joined_at"]
 
 
-class UserSerializer(serializers.ModelSerializer):
-    password = serializers.CharField(write_only=True)
+class UserRegistrationSerializer(serializers.ModelSerializer):
+    email = serializers.EmailField(required=True, max_length=255, write_only=True)
+    username = serializers.CharField(required=True, max_length=150, write_only=True)
+    password = serializers.CharField(required=True, write_only=True)
+    avatar_url = serializers.URLField(required=False, allow_null=True)
 
     class Meta:
         model = get_user_model()
-        fields = [
-            "id",
-            "password",
-            "is_superuser",
-            "first_name",
-            "last_name",
-            "is_staff",
-            "email",
-            "username",
-            "date_joined",
-            "updated_at",
-            "avatar_url",
-        ]
+        fields = "__all__"
+        read_only_fields = ["id", "is_staff"]
+
+    def create(self, validated_data):
+        """
+        Create a new user by sending a Kafka message and processing the response.
+        """
+        producer = KafkaProducer()
+        message = {
+            **validated_data,
+            "event_type": "USER_CREATION_REQUEST",
+        }
+        producer.send_message(settings.KAFKA_CORE_TO_AUTH_TOPIC, message)
+        consumer = KafkaConsumer(topics=[settings.KAFKA_AUTH_TO_CORE_TOPIC], group_id="temp_group")
+        user_instance = consumer.consume_messages(handle_user_created)
+
+        if not user_instance:
+            raise ValueError("Failed to create an instance of the user shadow.")
+
+        return user_instance
 
 
 class InvitationSerializer(serializers.ModelSerializer):
