@@ -5,6 +5,7 @@ from django.conf import settings
 from django.contrib.auth import get_user_model
 from django.utils import timezone
 from rest_framework import serializers
+from rest_framework.exceptions import ValidationError
 
 from core.kafka_utils import KafkaConsumer, KafkaProducer
 from todo.message_handlers import handle_user_created
@@ -70,8 +71,8 @@ class ProjectUserSerializer(serializers.ModelSerializer):
 
 class UserRegistrationSerializer(serializers.ModelSerializer):
     email = serializers.EmailField(required=True, max_length=255, write_only=True)
-    username = serializers.CharField(required=True, max_length=150, write_only=True)
-    password = serializers.CharField(required=True, write_only=True)
+    username = serializers.CharField(required=True, min_length=3, max_length=150, write_only=True)
+    password = serializers.CharField(required=True, min_length=8, max_length=150, write_only=True)
     avatar_url = serializers.URLField(required=False, allow_null=True)
 
     class Meta:
@@ -89,11 +90,13 @@ class UserRegistrationSerializer(serializers.ModelSerializer):
             "event_type": "USER_CREATION_REQUEST",
         }
         producer.send_message(settings.KAFKA_CORE_TO_AUTH_TOPIC, message)
+        print("CORE: Сообщение отправлено", message)
         consumer = KafkaConsumer(topics=[settings.KAFKA_AUTH_TO_CORE_TOPIC], group_id="temp_group")
         user_instance = consumer.consume_messages(handle_user_created)
+        print("CORE: Сообщение получено:", user_instance)
 
         if not user_instance:
-            raise ValueError("Failed to create an instance of the user shadow.")
+            raise ValidationError("Failed to create an instance of the user shadow.")
 
         return user_instance
 

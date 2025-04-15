@@ -3,6 +3,7 @@ from typing import Callable
 
 from confluent_kafka import Consumer, KafkaError, KafkaException, Producer
 from django.conf import settings
+from rest_framework.exceptions import APIException, ValidationError
 
 
 class KafkaProducer:
@@ -69,9 +70,15 @@ class KafkaConsumer:
                     message_data = json.loads(msg.value().decode("utf-8"))
                     return message_handler(message_data)
                 except json.JSONDecodeError as e:
-                    print(f"Error decoding message: {e}")
+                    raise APIException(
+                        detail=f"Error decoding message: {e}", code="message_decoding_error"
+                    ) from e
+                except ValidationError:
+                    raise
                 except Exception as e:  # pylint: disable=broad-exception-caught
-                    print(f"Error processing message: {e}")
+                    raise APIException(
+                        detail=f"Error processing message: {e}", code="message_processing_error"
+                    ) from e
 
         except KeyboardInterrupt:
             pass
