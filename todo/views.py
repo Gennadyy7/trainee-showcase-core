@@ -1,5 +1,6 @@
 from typing import List, Type
 
+from django.conf import settings
 from django.contrib.auth import get_user_model
 from django.db.models import Q
 from django.db.transaction import atomic
@@ -8,9 +9,16 @@ from rest_framework import filters, mixins, status, viewsets
 from rest_framework.decorators import action
 from rest_framework.permissions import BasePermission, IsAuthenticated
 from rest_framework.response import Response
+from rest_framework.views import APIView
 from rest_framework.viewsets import GenericViewSet
 
+from core.kafka_utils import KafkaManager
 from todo.filters import TaskFilterBackend
+from todo.message_handlers import (
+    handle_login_result,
+    handle_refresh_result,
+    handle_token_verification_result,
+)
 from todo.models import (
     Invitation,
     Permission,
@@ -29,10 +37,12 @@ from todo.permissions import (
     TaskPermission,
 )
 from todo.serializers import (
+    AuthorizationSerializer,
     InvitationSerializer,
     PermissionSerializer,
     ProjectSerializer,
     ProjectUserSerializer,
+    RefreshSerializer,
     RoleSerializer,
     TaskSerializer,
     UserRegistrationSerializer,
@@ -118,6 +128,102 @@ class UserRegistrationViewSet(mixins.CreateModelMixin, GenericViewSet):
     queryset = get_user_model().objects.all()
     serializer_class = UserRegistrationSerializer
     permission_classes: List[Type[BasePermission]] = []
+
+
+class TokenVerificationAPIView(APIView):
+    permission_classes: List[Type[BasePermission]] = []
+
+    def get(self, _request, token):
+        """
+        Verify email token via Kafka communication.
+        """
+        print("CORE: Будет отправлен данный токен", token)
+
+        kafka_manager = KafkaManager()
+        message = {
+            "token": str(token),
+            "event_type": "VERIFY_EMAIL_REQUEST",
+        }
+        request_id = kafka_manager.send_message(settings.KAFKA_CORE_TO_AUTH_TOPIC, message)
+        print("CORE: Сообщение отправлено", message)
+
+        detail = kafka_manager.consume_messages(
+            topics=[settings.KAFKA_AUTH_TO_CORE_TOPIC],
+            group_id="temp_group",
+            message_handler=handle_token_verification_result,
+            expected_request_id=request_id,
+        )
+        print("CORE: Сообщение получено:", detail)
+
+        return Response({"detail": detail}, status=status.HTTP_200_OK)
+
+
+class AuthorizationAPIView(APIView):
+    permission_classes: List[Type[BasePermission]] = []
+
+    def post(self, request):
+        """
+        Authenticate user via Kafka communication.
+        """
+        print("CORE: Будут отправлены такие данные авторизации", request.data)
+        serializer = AuthorizationSerializer(data=request.data)
+
+        if not serializer.is_valid():
+            return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
+
+        validated_data = serializer.validated_data
+
+        kafka_manager = KafkaManager()
+        message = {
+            **validated_data,
+            "event_type": "LOGIN_REQUEST",
+        }
+        request_id = kafka_manager.send_message(settings.KAFKA_CORE_TO_AUTH_TOPIC, message)
+        print("CORE: Сообщение отправлено", message)
+
+        result_data = kafka_manager.consume_messages(
+            topics=[settings.KAFKA_AUTH_TO_CORE_TOPIC],
+            group_id="temp_group",
+            message_handler=handle_login_result,
+            expected_request_id=request_id,
+        )
+        print("CORE: Сообщение получено:", result_data)
+
+        return Response(data=result_data, status=status.HTTP_200_OK)
+
+
+class RefreshAPIView(APIView):
+    permission_classes: List[Type[BasePermission]] = []
+
+    def post(self, request):
+        """
+        Refresh tokens via Kafka communication.
+        """
+        print("CORE: Будут отправлены такие данные обновления токенов", request.data)
+        serializer = RefreshSerializer(data=request.data)
+
+        if not serializer.is_valid():
+            return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
+
+        validated_data = serializer.validated_data
+
+        kafka_manager = KafkaManager()
+        message = {
+            **validated_data,
+            "event_type": "TOKEN_REFRESH_REQUEST",
+        }
+        request_id = kafka_manager.send_message(settings.KAFKA_CORE_TO_AUTH_TOPIC, message)
+        print("CORE: Сообщение отправлено", message)
+
+        result_data = kafka_manager.consume_messages(
+            topics=[settings.KAFKA_AUTH_TO_CORE_TOPIC],
+            group_id="temp_group",
+            message_handler=handle_refresh_result,
+            expected_request_id=request_id,
+        )
+        print("CORE: Сообщение получено:", result_data)
+
+        return Response(data=result_data, status=status.HTTP_200_OK)
 
 
 class InvitationViewSet(

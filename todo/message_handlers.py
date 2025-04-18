@@ -4,21 +4,24 @@ from rest_framework.exceptions import APIException
 from .models import User
 
 
-def handle_user_created(message: dict):
+def handle_error_event(message: dict, error_code: str) -> None:
     """
-    Handle the creation or retrieval of a User instance based on the provided message.
+    Handle error events by checking the event_type and raising an APIException if needed.
     """
     event_type = message.get("event_type", "").upper()
     if "ERROR" in event_type:
         error_detail = message.get("error", "No details provided")
-        email = message.get("email", "No email provided")
         raise APIException(
-            detail=(
-                f"The transferred data for user "
-                f"{email} was not processed due to an error: {error_detail}"
-            ),
-            code="user_creation_error",
+            detail=f"The transferred data was not processed due to an error: {error_detail}",
+            code=error_code,
         )
+
+
+def handle_user_created(message: dict):
+    """
+    Handle the creation or retrieval of a User instance based on the provided message.
+    """
+    handle_error_event(message, error_code="user_creation_error")
 
     user_id = message.get("user_id")
     avatar_url = message.get("avatar_url")
@@ -30,3 +33,43 @@ def handle_user_created(message: dict):
         return User.objects.get(id=user_id)
     except ObjectDoesNotExist:
         return User.objects.create(id=user_id, avatar_url=avatar_url)
+
+
+def handle_token_verification_result(message: dict):
+    """
+    Handle the result of token verification based on the provided message.
+    """
+    handle_error_event(message, error_code="token_verification_error")
+
+    detail = message.get("detail", "The token verification process did not return any errors.")
+    return detail
+
+
+def handle_login_result(message: dict):
+    """
+    Handle the result of a login request and return authentication tokens.
+    """
+    handle_error_event(message, error_code="authorization_error")
+
+    detail = message.get("detail", "The authorization process did not return any errors.")
+    return {
+        "access_token": message.get("access_token"),
+        "refresh_token": message.get("refresh_token"),
+        "token_type": message.get("token_type"),
+        "detail": detail,
+    }
+
+
+def handle_refresh_result(message: dict):
+    """
+    Handle the result of a token refresh request and return updated tokens.
+    """
+    handle_error_event(message, error_code="token_refresh_error")
+
+    detail = message.get("detail", "The token refreshing process did not return any errors.")
+    return {
+        "access_token": message.get("access_token"),
+        "refresh_token": message.get("refresh_token"),
+        "token_type": message.get("token_type"),
+        "detail": detail,
+    }

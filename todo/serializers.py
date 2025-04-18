@@ -7,7 +7,7 @@ from django.utils import timezone
 from rest_framework import serializers
 from rest_framework.exceptions import ValidationError
 
-from core.kafka_utils import KafkaConsumer, KafkaProducer
+from core.kafka_utils import KafkaManager
 from todo.message_handlers import handle_user_created
 from todo.models import Invitation, Permission, Project, ProjectUser, Role, Task
 from todo.tasks import send_invitation_email
@@ -84,20 +84,24 @@ class UserRegistrationSerializer(serializers.ModelSerializer):
         """
         Create a new user by sending a Kafka message and processing the response.
         """
-        producer = KafkaProducer()
+        kafka_manager = KafkaManager()
         message = {
             **validated_data,
             "event_type": "USER_CREATION_REQUEST",
         }
-        producer.send_message(settings.KAFKA_CORE_TO_AUTH_TOPIC, message)
+        request_id = kafka_manager.send_message(settings.KAFKA_CORE_TO_AUTH_TOPIC, message)
         print("CORE: Сообщение отправлено", message)
-        consumer = KafkaConsumer(topics=[settings.KAFKA_AUTH_TO_CORE_TOPIC], group_id="temp_group")
-        user_instance = consumer.consume_messages(handle_user_created)
+
+        user_instance = kafka_manager.consume_messages(
+            topics=[settings.KAFKA_AUTH_TO_CORE_TOPIC],
+            group_id="temp_group",
+            message_handler=handle_user_created,
+            expected_request_id=request_id,
+        )
         print("CORE: Сообщение получено:", user_instance)
 
         if not user_instance:
             raise ValidationError("Failed to create an instance of the user shadow.")
-
         return user_instance
 
 
@@ -143,3 +147,12 @@ class InvitationSerializer(serializers.ModelSerializer):
         invitation = super().create(validated_data)
         send_invitation_email.delay(invitation.id)
         return invitation
+
+
+class AuthorizationSerializer(serializers.Serializer):
+    email = serializers.EmailField(required=True, max_length=255)
+    password = serializers.CharField(required=True, min_length=8, max_length=150)
+
+
+class RefreshSerializer(serializers.Serializer):
+    refresh_token = serializers.CharField(required=True, max_length=255)

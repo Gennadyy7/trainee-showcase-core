@@ -2,12 +2,15 @@ from django.urls import include, path
 from rest_framework import routers
 
 from .views import (
+    AuthorizationAPIView,
     InvitationViewSet,
     PermissionViewSet,
     ProjectUserViewSet,
     ProjectViewSet,
+    RefreshAPIView,
     RoleViewSet,
     TaskViewSet,
+    TokenVerificationAPIView,
     UserRegistrationViewSet,
 )
 
@@ -22,5 +25,8 @@ router.register(r"invitations", InvitationViewSet, basename="invitation")
 
 urlpatterns = [
     path("", include(router.urls)),
+    path("verify/<uuid:token>/", TokenVerificationAPIView.as_view(), name="verify-token"),
+    path("login/", AuthorizationAPIView.as_view(), name="login-user"),
+    path("refresh/", RefreshAPIView.as_view(), name="refresh-token"),
     # path('test_task/', test, name='test_task'),
 ]

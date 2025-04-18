@@ -67,7 +67,7 @@ strict = false
 
 [tool.pylint.main]
 load-plugins = ["pylint_django"]
-disable = ["C0114", "E5110", "C0415", "C0115", "E0401", "R0903", "C0103", "C0302", "W0212", "R0902", "R0913", "R0917", "W0621", "R0911", "R1710"]
+disable = ["C0114", "E5110", "C0415", "C0115", "E0401", "R0903", "C0103", "C0302", "W0212", "R0902", "R0913", "R0917", "W0621", "R0911", "R1710", "W0201"]
 ignore-patterns = [
     ".*migrations/.*\\.py$",
     ".*_initial\\.py$"
