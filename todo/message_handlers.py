@@ -73,3 +73,15 @@ def handle_refresh_result(message: dict):
         "token_type": message.get("token_type"),
         "detail": detail,
     }
+
+
+def handle_password_reset_initialization_result(message: dict):
+    """Handle password reset initialization result."""
+    handle_error_event(message, error_code="password_reset_initialization_error")
+
+    detail = message.get(
+        "detail", "The password reset initialization process did not return any errors."
+    )
+    return {
+        "detail": detail,
+    }

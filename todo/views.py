@@ -16,6 +16,7 @@ from core.kafka_utils import KafkaManager
 from todo.filters import TaskFilterBackend
 from todo.message_handlers import (
     handle_login_result,
+    handle_password_reset_initialization_result,
     handle_refresh_result,
     handle_token_verification_result,
 )
@@ -43,6 +44,7 @@ from todo.serializers import (
     ProjectSerializer,
     ProjectUserSerializer,
     RefreshSerializer,
+    ResetSerializer,
     RoleSerializer,
     TaskSerializer,
     UserRegistrationSerializer,
@@ -219,6 +221,38 @@ class RefreshAPIView(APIView):
             topics=[settings.KAFKA_AUTH_TO_CORE_TOPIC],
             group_id="temp_group",
             message_handler=handle_refresh_result,
+            expected_request_id=request_id,
+        )
+        print("CORE: Сообщение получено:", result_data)
+
+        return Response(data=result_data, status=status.HTTP_200_OK)
+
+
+class ResetAPIView(APIView):
+    permission_classes: List[Type[BasePermission]] = []
+
+    def post(self, request):
+        """Initiate password reset via Kafka."""
+        print("CORE: Будут отправлены такие данные сброса пароля", request.data)
+        serializer = ResetSerializer(data=request.data)
+
+        if not serializer.is_valid():
+            return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
+
+        validated_data = serializer.validated_data
+
+        kafka_manager = KafkaManager()
+        message = {
+            **validated_data,
+            "event_type": "PASSWORD_RESET_REQUEST",
+        }
+        request_id = kafka_manager.send_message(settings.KAFKA_CORE_TO_AUTH_TOPIC, message)
+        print("CORE: Сообщение отправлено", message)
+
+        result_data = kafka_manager.consume_messages(
+            topics=[settings.KAFKA_AUTH_TO_CORE_TOPIC],
+            group_id="temp_group",
+            message_handler=handle_password_reset_initialization_result,
             expected_request_id=request_id,
         )
         print("CORE: Сообщение получено:", result_data)

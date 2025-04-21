@@ -156,3 +156,7 @@ class AuthorizationSerializer(serializers.Serializer):
 
 class RefreshSerializer(serializers.Serializer):
     refresh_token = serializers.CharField(required=True, max_length=255)
+
+
+class ResetSerializer(serializers.Serializer):
+    email = serializers.EmailField(required=True, max_length=255)
