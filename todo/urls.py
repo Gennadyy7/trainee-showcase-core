@@ -9,6 +9,7 @@ from .views import (
     ProjectViewSet,
     RefreshAPIView,
     ResetAPIView,
+    ResetConfirmAPIView,
     RoleViewSet,
     TaskViewSet,
     TokenVerificationAPIView,
@@ -30,5 +31,10 @@ urlpatterns = [
     path("login/", AuthorizationAPIView.as_view(), name="login-user"),
     path("refresh/", RefreshAPIView.as_view(), name="refresh-token"),
     path("reset-password/", ResetAPIView.as_view(), name="reset-password"),
+    path(
+        "reset-password/confirm/<uuid:token>/",
+        ResetConfirmAPIView.as_view(),
+        name="reset-password-confirm",
+    ),
     # path('test_task/', test, name='test_task'),
 ]

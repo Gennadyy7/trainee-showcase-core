@@ -85,3 +85,15 @@ def handle_password_reset_initialization_result(message: dict):
     return {
         "detail": detail,
     }
+
+
+def handle_password_reset_confirm_result(message: dict):
+    """
+    Handle the result of a password reset confirmation request.
+    """
+    handle_error_event(message, error_code="password_reset_confirm_error")
+
+    detail = message.get("detail", "The password reset confirm process did not return any errors.")
+    return {
+        "detail": detail,
+    }

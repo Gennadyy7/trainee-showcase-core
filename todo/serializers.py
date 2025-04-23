@@ -160,3 +160,7 @@ class RefreshSerializer(serializers.Serializer):
 
 class ResetSerializer(serializers.Serializer):
     email = serializers.EmailField(required=True, max_length=255)
+
+
+class ResetConfirmSerializer(serializers.Serializer):
+    new_password = serializers.CharField(required=True, min_length=8)
