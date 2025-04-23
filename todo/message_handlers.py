@@ -97,3 +97,17 @@ def handle_password_reset_confirm_result(message: dict):
     return {
         "detail": detail,
     }
+
+
+def handle_resend_verification_result(message: dict):
+    """
+    Handle the result of a resend verification request.
+    """
+    handle_error_event(message, error_code="resend_verification_error")
+
+    detail = message.get(
+        "detail", "The resending the verification letter process did not return any errors."
+    )
+    return {
+        "detail": detail,
+    }

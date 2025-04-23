@@ -164,3 +164,7 @@ class ResetSerializer(serializers.Serializer):
 
 class ResetConfirmSerializer(serializers.Serializer):
     new_password = serializers.CharField(required=True, min_length=8)
+
+
+class ResendVerificationSerializer(ResetSerializer):
+    pass
