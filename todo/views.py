@@ -336,6 +336,13 @@ class ResendVerificationAPIView(APIView):
         return Response(data=result_data, status=status.HTTP_200_OK)
 
 
+class GetMeAPIView(APIView):
+    def get(self, request):
+        """..."""
+        print("Вход в функцию запроса get для me")
+        return Response(data={"user": request.user.id}, status=status.HTTP_200_OK)
+
+
 class InvitationViewSet(
     mixins.CreateModelMixin,
     mixins.RetrieveModelMixin,

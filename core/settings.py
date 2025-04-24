@@ -138,13 +138,11 @@ STATIC_URL = "static/"
 DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
 
 AUTH_USER_MODEL = "todo.User"
-AUTHENTICATION_BACKENDS = ["todo.backends.ExternalAuthBackend"]
+AUTHENTICATION_BACKENDS = ["core.backends.ExternalAuthBackend"]
 
 # Delete if test authentication is not required
 REST_FRAMEWORK = {
-    "DEFAULT_AUTHENTICATION_CLASSES": (
-        "rest_framework_simplejwt.authentication.JWTAuthentication",
-    ),
+    "DEFAULT_AUTHENTICATION_CLASSES": ("core.backends.ExternalAuthBackend",),
     "DEFAULT_PERMISSION_CLASSES": [
         "rest_framework.permissions.IsAuthenticated",
     ],

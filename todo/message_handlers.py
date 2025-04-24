@@ -1,5 +1,6 @@
+from django.contrib.auth import get_user_model
 from django.core.exceptions import ObjectDoesNotExist
-from rest_framework.exceptions import APIException
+from rest_framework.exceptions import APIException, AuthenticationFailed
 
 from .models import User
 
@@ -111,3 +112,23 @@ def handle_resend_verification_result(message: dict):
     return {
         "detail": detail,
     }
+
+
+def handle_auth_response(message: dict):
+    """
+    Handle the response from an external authentication service.
+    Verifies the user_id and retrieves or creates the corresponding User object.
+    """
+    handle_error_event(message, error_code="authentication_error")
+
+    user_id = message.get("user_id")
+    if not user_id:
+        raise AuthenticationFailed(detail="Missing user_id in auth response")
+
+    user_model = get_user_model()
+    try:
+        user = user_model.objects.get(id=user_id)
+    except user_model.DoesNotExist as e:
+        raise AuthenticationFailed(detail="User not found in local database") from e
+
+    return user
