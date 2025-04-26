@@ -20,6 +20,39 @@ class ProjectSerializer(serializers.ModelSerializer):
         read_only_fields = ["created_by"]
 
 
+class UserSerializer(serializers.Serializer):
+    id = serializers.UUIDField()
+    avatar_url = serializers.URLField(allow_null=True)
+    is_staff = serializers.BooleanField()
+
+    email = serializers.EmailField()
+    username = serializers.CharField(max_length=150)
+    created_at = serializers.DateTimeField()
+    is_active = serializers.BooleanField()
+    is_superuser = serializers.BooleanField()
+    confirmed_at = serializers.DateTimeField(allow_null=True)
+    last_login = serializers.DateTimeField(allow_null=True)
+
+    is_anonymous = serializers.SerializerMethodField()
+    is_authenticated = serializers.SerializerMethodField()
+
+    class Meta:
+        fields = [
+            "id",
+            "avatar_url",
+            "is_staff",
+            "email",
+            "username",
+            "created_at",
+            "is_active",
+            "is_superuser",
+            "confirmed_at",
+            "last_login",
+            "is_anonymous",
+            "is_authenticated",
+        ]
+
+
 class TaskSerializer(serializers.ModelSerializer):
     deadline = serializers.DateTimeField(
         format="%Y-%m-%d %H:%M", input_formats=["%Y-%m-%d %H:%M"], required=False, allow_null=True

@@ -2,8 +2,6 @@ from django.contrib.auth import get_user_model
 from django.core.exceptions import ObjectDoesNotExist
 from rest_framework.exceptions import APIException, AuthenticationFailed
 
-from .models import User
-
 
 def handle_error_event(message: dict, error_code: str) -> None:
     """
@@ -30,10 +28,12 @@ def handle_user_created(message: dict):
     if not user_id:
         raise APIException(detail="Missing user_id in message", code="missing_user_id")
 
+    user_model = get_user_model()
+
     try:
-        return User.objects.get(id=user_id)
+        return user_model.objects.get(id=user_id)
     except ObjectDoesNotExist:
-        return User.objects.create(id=user_id, avatar_url=avatar_url)
+        return user_model.objects.create(id=user_id, avatar_url=avatar_url)
 
 
 def handle_token_verification_result(message: dict):
@@ -132,3 +132,21 @@ def handle_auth_response(message: dict):
         raise AuthenticationFailed(detail="User not found in local database") from e
 
     return user
+
+
+def handle_get_me_result(message: dict):
+    """
+    Handle the result of a 'GET_ME' request and return user details.
+    """
+    handle_error_event(message, error_code="get_me_error")
+    return {
+        "email": message.get("email"),
+        "username": message.get("username"),
+        "created_at": message.get("created_at"),
+        "is_active": message.get("is_active"),
+        "is_superuser": message.get("is_superuser"),
+        "confirmed_at": message.get("confirmed_at"),
+        "last_login": message.get("last_login"),
+        "is_anonymous": message.get("is_anonymous"),
+        "is_authenticated": message.get("is_authenticated"),
+    }

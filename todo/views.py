@@ -15,6 +15,7 @@ from rest_framework.viewsets import GenericViewSet
 from core.kafka_utils import KafkaManager
 from todo.filters import TaskFilterBackend
 from todo.message_handlers import (
+    handle_get_me_result,
     handle_login_result,
     handle_password_reset_confirm_result,
     handle_password_reset_initialization_result,
@@ -52,6 +53,7 @@ from todo.serializers import (
     RoleSerializer,
     TaskSerializer,
     UserRegistrationSerializer,
+    UserSerializer,
 )
 
 
@@ -338,9 +340,42 @@ class ResendVerificationAPIView(APIView):
 
 class GetMeAPIView(APIView):
     def get(self, request):
-        """..."""
+        """
+        Handle GET request to retrieve the current user's details.
+        """
         print("Вход в функцию запроса get для me")
-        return Response(data={"user": request.user.id}, status=status.HTTP_200_OK)
+        user_id = request.user.id
+
+        kafka_manager = KafkaManager()
+        message = {
+            "user_id": str(user_id),
+            "event_type": "GET_ME_REQUEST",
+        }
+        request_id = kafka_manager.send_message(settings.KAFKA_CORE_TO_AUTH_TOPIC, message)
+        print("CORE: Сообщение отправлено", message)
+
+        user_data_left = kafka_manager.consume_messages(
+            topics=[settings.KAFKA_AUTH_TO_CORE_TOPIC],
+            group_id="temp_group",
+            message_handler=handle_get_me_result,
+            expected_request_id=request_id,
+        )
+        print("CORE: Сообщение получено:", user_data_left)
+
+        user_model = get_user_model()
+        user_data_right = user_model.objects.get(id=user_id)
+        serializer = UserRegistrationSerializer(user_data_right)
+        user_data_right_dict = serializer.data
+        print("user_data_right_dict", user_data_right_dict)
+
+        combined_data = {**user_data_left, **user_data_right_dict}
+
+        serializer = UserSerializer(data=combined_data)
+        if not serializer.is_valid():
+            return Response(serializer.errors, status=status.HTTP_500_INTERNAL_SERVER_ERROR)
+        validated_data = serializer.validated_data
+
+        return Response(validated_data)
 
 
 class InvitationViewSet(
