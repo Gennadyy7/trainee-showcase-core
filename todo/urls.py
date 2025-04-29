@@ -3,7 +3,6 @@ from rest_framework import routers
 
 from .views import (
     AuthorizationAPIView,
-    GetMeAPIView,
     InvitationViewSet,
     PermissionViewSet,
     ProjectUserViewSet,
@@ -16,6 +15,7 @@ from .views import (
     TaskViewSet,
     TokenVerificationAPIView,
     UserRegistrationViewSet,
+    UserViewSet,
 )
 
 router = routers.DefaultRouter()
@@ -26,6 +26,7 @@ router.register(r"permissions", PermissionViewSet, basename="permission")
 router.register(r"projectusers", ProjectUserViewSet, basename="projectuser")
 router.register(r"user_registration", UserRegistrationViewSet, basename="user_registration")
 router.register(r"invitations", InvitationViewSet, basename="invitation")
+router.register(r"users", UserViewSet, basename="user")
 
 urlpatterns = [
     path("", include(router.urls)),
@@ -39,6 +40,6 @@ urlpatterns = [
         name="reset-password-confirm",
     ),
     path("resend-verification/", ResendVerificationAPIView.as_view(), name="resend-verification"),
-    path("me/", GetMeAPIView.as_view(), name="me"),
+    # path("me/", GetMeAPIView.as_view(), name="me"),
     # path('test_task/', test, name='test_task'),
 ]

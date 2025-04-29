@@ -39,6 +39,7 @@ from todo.permissions import (
     ProjectPermission,
     ProjectUserPermission,
     TaskPermission,
+    UserPermission,
 )
 from todo.serializers import (
     AuthorizationSerializer,
@@ -338,18 +339,59 @@ class ResendVerificationAPIView(APIView):
         return Response(data=result_data, status=status.HTTP_200_OK)
 
 
-class GetMeAPIView(APIView):
-    def get(self, request):
-        """
-        Handle GET request to retrieve the current user's details.
-        """
-        print("Вход в функцию запроса get для me")
-        user_id = request.user.id
+# class GetMeAPIView(APIView):
+#     def get(self, request):
+#         """
+#         Handle GET request to retrieve the current user's details.
+#         """
+#         print("Вход в функцию запроса get для me")
+#         user_id = request.user.id
+#
+#         kafka_manager = KafkaManager()
+#         message = {
+#             "user_id": str(user_id),
+#             "event_type": "GET_ME_REQUEST",
+#         }
+#         request_id = kafka_manager.send_message(settings.KAFKA_CORE_TO_AUTH_TOPIC, message)
+#         print("CORE: Сообщение отправлено", message)
+#
+#         user_data_left = kafka_manager.consume_messages(
+#             topics=[settings.KAFKA_AUTH_TO_CORE_TOPIC],
+#             group_id="temp_group",
+#             message_handler=handle_get_me_result,
+#             expected_request_id=request_id,
+#         )
+#         print("CORE: Сообщение получено:", user_data_left)
+#
+#         user_model = get_user_model()
+#         user_data_right = user_model.objects.get(id=user_id)
+#         serializer = UserRegistrationSerializer(user_data_right)
+#         user_data_right_dict = serializer.data
+#         print("user_data_right_dict", user_data_right_dict)
+#
+#         combined_data = {**user_data_left, **user_data_right_dict}
+#
+#         serializer = UserSerializer(data=combined_data)
+#         if not serializer.is_valid():
+#             return Response(serializer.errors, status=status.HTTP_500_INTERNAL_SERVER_ERROR)
+#         validated_data = serializer.validated_data
+#
+#         return Response(validated_data)
 
+
+class UserViewSet(viewsets.ModelViewSet):
+    queryset = get_user_model().objects.all()
+    serializer_class = UserSerializer
+    permission_classes = [UserPermission]
+    pagination_class = StandardPagination
+
+    @staticmethod
+    def _get_user_data_from_kafka(user_id, event_type):
+        """Get user data from Kafka."""
         kafka_manager = KafkaManager()
         message = {
             "user_id": str(user_id),
-            "event_type": "GET_ME_REQUEST",
+            "event_type": event_type,
         }
         request_id = kafka_manager.send_message(settings.KAFKA_CORE_TO_AUTH_TOPIC, message)
         print("CORE: Сообщение отправлено", message)
@@ -362,20 +404,53 @@ class GetMeAPIView(APIView):
         )
         print("CORE: Сообщение получено:", user_data_left)
 
+        return user_data_left
+
+    @staticmethod
+    def _get_user_data_from_db(user_id):
+        """Get user data from database."""
         user_model = get_user_model()
         user_data_right = user_model.objects.get(id=user_id)
         serializer = UserRegistrationSerializer(user_data_right)
         user_data_right_dict = serializer.data
-        print("user_data_right_dict", user_data_right_dict)
+        return user_data_right_dict
 
-        combined_data = {**user_data_left, **user_data_right_dict}
+    def _combine_user_data(self, user_id):
+        """Combine user data from Kafka and database."""
+        user_data_left = self._get_user_data_from_kafka(user_id, "GET_USER_REQUEST")
+        user_data_right = self._get_user_data_from_db(user_id)
+        combined_data = {**user_data_left, **user_data_right}
+        return combined_data
 
-        serializer = UserSerializer(data=combined_data)
+    def retrieve(self, request, *args, **kwargs):
+        """Retrieve a single user instance."""
+        print("Вход в функцию retrieve")
+        instance = self.get_object()
+        user_id = instance.id
+        combined_data = self._combine_user_data(user_id)
+        print("combined_data", combined_data)
+        serializer = self.get_serializer(data=combined_data)
         if not serializer.is_valid():
             return Response(serializer.errors, status=status.HTTP_500_INTERNAL_SERVER_ERROR)
-        validated_data = serializer.validated_data
+        return Response(serializer.validated_data)
 
-        return Response(validated_data)
+    @action(
+        detail=False,
+        methods=["get"],
+        url_path="me",
+        url_name="me",
+        permission_classes=[IsAuthenticated],
+    )
+    def me(self, request, *args, **kwargs):
+        """Get current authenticated user's details."""
+        print("Вход в функцию me")
+        user_id = request.user.id
+        combined_data = self._combine_user_data(user_id)
+        print("combined_data", combined_data)
+        serializer = self.get_serializer(data=combined_data)
+        if not serializer.is_valid():
+            return Response(serializer.errors, status=status.HTTP_500_INTERNAL_SERVER_ERROR)
+        return Response(serializer.validated_data)
 
 
 class InvitationViewSet(

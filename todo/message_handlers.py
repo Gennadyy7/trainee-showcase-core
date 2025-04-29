@@ -131,6 +131,8 @@ def handle_auth_response(message: dict):
     except user_model.DoesNotExist as e:
         raise AuthenticationFailed(detail="User not found in local database") from e
 
+    user.is_superuser = message.get("is_superuser", False)
+
     return user
 
 
