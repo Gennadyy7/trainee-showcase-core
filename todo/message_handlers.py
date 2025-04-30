@@ -136,19 +136,48 @@ def handle_auth_response(message: dict):
     return user
 
 
-def handle_get_me_result(message: dict):
+def parse_user_data_from_message(raw_user_data: dict):
+    """Extract and return user data fields from the raw message."""
+    return {
+        "email": raw_user_data.get("email"),
+        "username": raw_user_data.get("username"),
+        "created_at": raw_user_data.get("created_at"),
+        "is_active": raw_user_data.get("is_active"),
+        "is_superuser": raw_user_data.get("is_superuser"),
+        "confirmed_at": raw_user_data.get("confirmed_at"),
+        "last_login": raw_user_data.get("last_login"),
+        "is_anonymous": raw_user_data.get("is_anonymous"),
+        "is_authenticated": raw_user_data.get("is_authenticated"),
+    }
+
+
+def handle_get_user_result(message: dict):
     """
-    Handle the result of a 'GET_ME' request and return user details.
+    Handle the result of a 'GET_USER' request and return user details.
     """
     handle_error_event(message, error_code="get_me_error")
+    return parse_user_data_from_message(message)
+
+
+def handle_get_users_result(message: dict):
+    """
+    Handle the result of a 'GET_USERS_REQUEST' and return paginated user data.
+    """
+    handle_error_event(message, error_code="get_users_error")
+
+    users = message.get("users", [])
+    page = message.get("page")
+    size = message.get("size")
+    total = message.get("total")
+
+    if not isinstance(users, list):
+        raise ValueError("Invalid or missing 'users' field in the message")
+    if page is None or size is None or total is None:
+        raise ValueError("Missing pagination metadata (page, size, total) in the message")
+
     return {
-        "email": message.get("email"),
-        "username": message.get("username"),
-        "created_at": message.get("created_at"),
-        "is_active": message.get("is_active"),
-        "is_superuser": message.get("is_superuser"),
-        "confirmed_at": message.get("confirmed_at"),
-        "last_login": message.get("last_login"),
-        "is_anonymous": message.get("is_anonymous"),
-        "is_authenticated": message.get("is_authenticated"),
+        "users": [parse_user_data_from_message(user) | {"id": user.get("id")} for user in users],
+        "page": page,
+        "size": size,
+        "total": total,
     }

@@ -201,3 +201,12 @@ class ResetConfirmSerializer(serializers.Serializer):
 
 class ResendVerificationSerializer(ResetSerializer):
     pass
+
+
+class UsersQueryParamsSerializer(serializers.Serializer):
+    page = serializers.IntegerField()
+    size = serializers.IntegerField()
+    username = serializers.CharField(required=False, allow_null=True, allow_blank=True)
+    is_active = serializers.BooleanField(required=False, allow_null=True)
+    is_superuser = serializers.BooleanField(required=False, allow_null=True)
+    sort = serializers.CharField()

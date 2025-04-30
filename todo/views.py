@@ -7,6 +7,7 @@ from django.db.transaction import atomic
 from django.utils import timezone
 from rest_framework import filters, mixins, status, viewsets
 from rest_framework.decorators import action
+from rest_framework.exceptions import ParseError
 from rest_framework.permissions import BasePermission, IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.views import APIView
@@ -15,7 +16,8 @@ from rest_framework.viewsets import GenericViewSet
 from core.kafka_utils import KafkaManager
 from todo.filters import TaskFilterBackend
 from todo.message_handlers import (
-    handle_get_me_result,
+    handle_get_user_result,
+    handle_get_users_result,
     handle_login_result,
     handle_password_reset_confirm_result,
     handle_password_reset_initialization_result,
@@ -55,6 +57,7 @@ from todo.serializers import (
     TaskSerializer,
     UserRegistrationSerializer,
     UserSerializer,
+    UsersQueryParamsSerializer,
 )
 
 
@@ -399,7 +402,7 @@ class UserViewSet(viewsets.ModelViewSet):
         user_data_left = kafka_manager.consume_messages(
             topics=[settings.KAFKA_AUTH_TO_CORE_TOPIC],
             group_id="temp_group",
-            message_handler=handle_get_me_result,
+            message_handler=handle_get_user_result,
             expected_request_id=request_id,
         )
         print("CORE: Сообщение получено:", user_data_left)
@@ -407,13 +410,50 @@ class UserViewSet(viewsets.ModelViewSet):
         return user_data_left
 
     @staticmethod
-    def _get_user_data_from_db(user_id):
+    def _get_users_data_from_kafka(
+        page=1,
+        size=10,
+        username=None,
+        is_active=None,
+        is_superuser=None,
+        sort=None,
+    ):
+        """Get paginated and filtered list of users from Kafka."""
+        kafka_manager = KafkaManager()
+        message = {
+            "event_type": "GET_USERS_REQUEST",
+            "page": page,
+            "size": size,
+            "username": username,
+            "is_active": is_active,
+            "is_superuser": is_superuser,
+            "sort": sort,
+        }
+        request_id = kafka_manager.send_message(settings.KAFKA_CORE_TO_AUTH_TOPIC, message)
+        print("CORE: Сообщение отправлено", message)
+
+        kafka_result = kafka_manager.consume_messages(
+            topics=[settings.KAFKA_AUTH_TO_CORE_TOPIC],
+            group_id="temp_group",
+            message_handler=handle_get_users_result,
+            expected_request_id=request_id,
+        )
+        print("CORE: Сообщение получено:", kafka_result)
+
+        return kafka_result
+
+    @staticmethod
+    def _get_user_data_from_db(user_ids):
         """Get user data from database."""
         user_model = get_user_model()
-        user_data_right = user_model.objects.get(id=user_id)
-        serializer = UserRegistrationSerializer(user_data_right)
-        user_data_right_dict = serializer.data
-        return user_data_right_dict
+        match user_ids:
+            case list() | tuple():
+                users_qs = user_model.objects.filter(id__in=user_ids)
+                serializer = UserRegistrationSerializer(users_qs, many=True)
+            case _:
+                user_obj = user_model.objects.get(id=user_ids)
+                serializer = UserRegistrationSerializer(user_obj)
+        return serializer.data
 
     def _combine_user_data(self, user_id):
         """Combine user data from Kafka and database."""
@@ -451,6 +491,62 @@ class UserViewSet(viewsets.ModelViewSet):
         if not serializer.is_valid():
             return Response(serializer.errors, status=status.HTTP_500_INTERNAL_SERVER_ERROR)
         return Response(serializer.validated_data)
+
+    def list(self, request, *args, **kwargs):
+        """Retrieve a paginated and filtered list of users."""
+        print("Вход в функцию list")
+
+        serializer = UsersQueryParamsSerializer(data=request.query_params)
+        if not serializer.is_valid():
+            raise ParseError(serializer.errors)
+
+        validated_data = serializer.validated_data
+        page = validated_data.get("page")
+        size = validated_data.get("size")
+        username = validated_data.get("username")
+        is_active = validated_data.get("is_active")
+        is_superuser = validated_data.get("is_superuser")
+        sort = validated_data.get("sort")
+
+        kafka_result = self._get_users_data_from_kafka(
+            page=page,
+            size=size,
+            username=username,
+            is_active=is_active,
+            is_superuser=is_superuser,
+            sort=sort,
+        )
+        print("kafka_result:", kafka_result)
+
+        users_data_left = kafka_result.get("users")
+        users_data_right = self._get_user_data_from_db(
+            [user.get("id") for user in users_data_left]
+        )
+
+        user_data_left_dict = {user["id"]: user for user in users_data_left}
+        user_data_right_dict = {user["id"]: user for user in users_data_right}
+
+        combined_data_list = []
+        for user_id in user_data_left_dict:
+            combined_user = {
+                **user_data_left_dict[user_id],
+                **user_data_right_dict.get(user_id, {}),
+            }
+            combined_data_list.append(combined_user)
+
+        print("combined_data_list:", combined_data_list)
+
+        serializer = self.get_serializer(data=combined_data_list, many=True)
+        if not serializer.is_valid():
+            return Response(serializer.errors, status=status.HTTP_500_INTERNAL_SERVER_ERROR)
+
+        response_data = {
+            "page": kafka_result.get("page"),
+            "size": kafka_result.get("size"),
+            "total": kafka_result.get("total"),
+            "users": serializer.validated_data,
+        }
+        return Response(response_data)
 
 
 class InvitationViewSet(
