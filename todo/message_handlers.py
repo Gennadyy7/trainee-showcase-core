@@ -155,7 +155,7 @@ def handle_get_user_result(message: dict):
     """
     Handle the result of a 'GET_USER' request and return user details.
     """
-    handle_error_event(message, error_code="get_me_error")
+    handle_error_event(message, error_code="get_user_error")
     return parse_user_data_from_message(message)
 
 
@@ -181,3 +181,11 @@ def handle_get_users_result(message: dict):
         "size": size,
         "total": total,
     }
+
+
+def handle_update_user_result(message: dict):
+    """
+    Handle the result of an 'UPDATE_USER' request and return updated user details.
+    """
+    handle_error_event(message, error_code="update_user_error")
+    return parse_user_data_from_message(message)

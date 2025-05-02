@@ -7,7 +7,7 @@ from django.db.transaction import atomic
 from django.utils import timezone
 from rest_framework import filters, mixins, status, viewsets
 from rest_framework.decorators import action
-from rest_framework.exceptions import ParseError
+from rest_framework.exceptions import ValidationError
 from rest_framework.permissions import BasePermission, IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.views import APIView
@@ -24,6 +24,7 @@ from todo.message_handlers import (
     handle_refresh_result,
     handle_resend_verification_result,
     handle_token_verification_result,
+    handle_update_user_result,
 )
 from todo.models import (
     Invitation,
@@ -58,6 +59,7 @@ from todo.serializers import (
     UserRegistrationSerializer,
     UserSerializer,
     UsersQueryParamsSerializer,
+    UserUpdateSerializer,
 )
 
 
@@ -389,164 +391,139 @@ class UserViewSet(viewsets.ModelViewSet):
     pagination_class = StandardPagination
 
     @staticmethod
-    def _get_user_data_from_kafka(user_id, event_type):
-        """Get user data from Kafka."""
+    def _get_kafka_result(message, handler):
+        """Common method for working with Kafka"""
         kafka_manager = KafkaManager()
+        request_id = kafka_manager.send_message(settings.KAFKA_CORE_TO_AUTH_TOPIC, message)
+        print(f"CORE: Message sent: {message}")
+
+        result = kafka_manager.consume_messages(
+            topics=[settings.KAFKA_AUTH_TO_CORE_TOPIC],
+            group_id="temp_group",
+            message_handler=handler,
+            expected_request_id=request_id,
+        )
+        print(f"CORE: Message received: {result}")
+        return result
+
+    def _get_user_data_from_kafka(self, user_id, event_type):
+        """Fetch user data from Kafka"""
         message = {
             "user_id": str(user_id),
             "event_type": event_type,
         }
-        request_id = kafka_manager.send_message(settings.KAFKA_CORE_TO_AUTH_TOPIC, message)
-        print("CORE: Сообщение отправлено", message)
+        return self._get_kafka_result(message, handle_get_user_result)
 
-        user_data_left = kafka_manager.consume_messages(
-            topics=[settings.KAFKA_AUTH_TO_CORE_TOPIC],
-            group_id="temp_group",
-            message_handler=handle_get_user_result,
-            expected_request_id=request_id,
-        )
-        print("CORE: Сообщение получено:", user_data_left)
-
-        return user_data_left
-
-    @staticmethod
-    def _get_users_data_from_kafka(
-        page=1,
-        size=10,
-        username=None,
-        is_active=None,
-        is_superuser=None,
-        sort=None,
-    ):
-        """Get paginated and filtered list of users from Kafka."""
-        kafka_manager = KafkaManager()
-        message = {
-            "event_type": "GET_USERS_REQUEST",
-            "page": page,
-            "size": size,
-            "username": username,
-            "is_active": is_active,
-            "is_superuser": is_superuser,
-            "sort": sort,
-        }
-        request_id = kafka_manager.send_message(settings.KAFKA_CORE_TO_AUTH_TOPIC, message)
-        print("CORE: Сообщение отправлено", message)
-
-        kafka_result = kafka_manager.consume_messages(
-            topics=[settings.KAFKA_AUTH_TO_CORE_TOPIC],
-            group_id="temp_group",
-            message_handler=handle_get_users_result,
-            expected_request_id=request_id,
-        )
-        print("CORE: Сообщение получено:", kafka_result)
-
-        return kafka_result
+    def _get_users_data_from_kafka(self, **kwargs):
+        """Fetch paginated/filtered users list from Kafka"""
+        message = {"event_type": "GET_USERS_REQUEST", **kwargs}
+        return self._get_kafka_result(message, handle_get_users_result)
 
     @staticmethod
     def _get_user_data_from_db(user_ids):
-        """Get user data from database."""
+        """Fetch user data from database"""
         user_model = get_user_model()
-        match user_ids:
-            case list() | tuple():
-                users_qs = user_model.objects.filter(id__in=user_ids)
-                serializer = UserRegistrationSerializer(users_qs, many=True)
-            case _:
-                user_obj = user_model.objects.get(id=user_ids)
-                serializer = UserRegistrationSerializer(user_obj)
+        many = isinstance(user_ids, (list, tuple))
+        queryset = (
+            user_model.objects.filter(id__in=user_ids)
+            if many
+            else user_model.objects.get(id=user_ids)
+        )
+        serializer = UserRegistrationSerializer(queryset, many=many)
         return serializer.data
 
     def _combine_user_data(self, user_id):
-        """Combine user data from Kafka and database."""
-        user_data_left = self._get_user_data_from_kafka(user_id, "GET_USER_REQUEST")
-        user_data_right = self._get_user_data_from_db(user_id)
-        combined_data = {**user_data_left, **user_data_right}
-        return combined_data
+        """Merge Kafka and DB data for single user"""
+        kafka_data = self._get_user_data_from_kafka(user_id, "GET_USER_REQUEST")
+        db_data = self._get_user_data_from_db(user_id)
+        return {**kafka_data, **db_data}
+
+    def _combine_users_data(self, kafka_result):
+        """Merge Kafka and DB data for multiple users"""
+        user_ids = [user["id"] for user in kafka_result["users"]]
+        db_data = self._get_user_data_from_db(user_ids)
+
+        kafka_dict = {user["id"]: user for user in kafka_result["users"]}
+        db_dict = {user["id"]: user for user in db_data}
+
+        return [{**kafka_dict[user_id], **db_dict.get(user_id, {})} for user_id in kafka_dict]
+
+    @staticmethod
+    def _validate_serializer(serializer):
+        """Handle serializer validation"""
+        if not serializer.is_valid():
+            raise ValidationError(serializer.errors)
+        return serializer
+
+    def _get_user_response(self, user_id):
+        """Common response handler for single user endpoints"""
+        combined_data = self._combine_user_data(user_id)
+        serializer = self._validate_serializer(self.get_serializer(data=combined_data))
+        return Response(serializer.validated_data)
 
     def retrieve(self, request, *args, **kwargs):
-        """Retrieve a single user instance."""
-        print("Вход в функцию retrieve")
-        instance = self.get_object()
-        user_id = instance.id
-        combined_data = self._combine_user_data(user_id)
-        print("combined_data", combined_data)
-        serializer = self.get_serializer(data=combined_data)
-        if not serializer.is_valid():
-            return Response(serializer.errors, status=status.HTTP_500_INTERNAL_SERVER_ERROR)
-        return Response(serializer.validated_data)
+        """Retrieve a single user instance"""
+        print("Entering retrieve function")
+        user_id = self.get_object().id
+        return self._get_user_response(user_id)
 
-    @action(
-        detail=False,
-        methods=["get"],
-        url_path="me",
-        url_name="me",
-        permission_classes=[IsAuthenticated],
-    )
+    @action(detail=False, methods=["get"], url_path="me", permission_classes=[IsAuthenticated])
     def me(self, request, *args, **kwargs):
-        """Get current authenticated user's details."""
-        print("Вход в функцию me")
-        user_id = request.user.id
-        combined_data = self._combine_user_data(user_id)
-        print("combined_data", combined_data)
-        serializer = self.get_serializer(data=combined_data)
-        if not serializer.is_valid():
-            return Response(serializer.errors, status=status.HTTP_500_INTERNAL_SERVER_ERROR)
-        return Response(serializer.validated_data)
+        """Get current authenticated user details"""
+        print("Entering me function")
+        return self._get_user_response(request.user.id)
 
     def list(self, request, *args, **kwargs):
-        """Retrieve a paginated and filtered list of users."""
-        print("Вход в функцию list")
+        """Retrieve paginated/filtered users list"""
+        print("Entering list function")
+        params = self._parse_list_query_params(request)
 
-        serializer = UsersQueryParamsSerializer(data=request.query_params)
-        if not serializer.is_valid():
-            raise ParseError(serializer.errors)
+        kafka_result = self._get_users_data_from_kafka(**params)
+        combined_data = self._combine_users_data(kafka_result)
 
-        validated_data = serializer.validated_data
-        page = validated_data.get("page")
-        size = validated_data.get("size")
-        username = validated_data.get("username")
-        is_active = validated_data.get("is_active")
-        is_superuser = validated_data.get("is_superuser")
-        sort = validated_data.get("sort")
+        serializer = self._validate_serializer(self.get_serializer(data=combined_data, many=True))
 
-        kafka_result = self._get_users_data_from_kafka(
-            page=page,
-            size=size,
-            username=username,
-            is_active=is_active,
-            is_superuser=is_superuser,
-            sort=sort,
-        )
-        print("kafka_result:", kafka_result)
-
-        users_data_left = kafka_result.get("users")
-        users_data_right = self._get_user_data_from_db(
-            [user.get("id") for user in users_data_left]
-        )
-
-        user_data_left_dict = {user["id"]: user for user in users_data_left}
-        user_data_right_dict = {user["id"]: user for user in users_data_right}
-
-        combined_data_list = []
-        for user_id in user_data_left_dict:
-            combined_user = {
-                **user_data_left_dict[user_id],
-                **user_data_right_dict.get(user_id, {}),
+        return Response(
+            {
+                "page": kafka_result["page"],
+                "size": kafka_result["size"],
+                "total": kafka_result["total"],
+                "users": serializer.validated_data,
             }
-            combined_data_list.append(combined_user)
+        )
 
-        print("combined_data_list:", combined_data_list)
+    @staticmethod
+    def _parse_list_query_params(request):
+        """Parse and validate query parameters"""
+        serializer = UsersQueryParamsSerializer(data=request.query_params)
+        serializer.is_valid(raise_exception=True)
+        return serializer.validated_data
 
-        serializer = self.get_serializer(data=combined_data_list, many=True)
-        if not serializer.is_valid():
-            return Response(serializer.errors, status=status.HTTP_500_INTERNAL_SERVER_ERROR)
-
-        response_data = {
-            "page": kafka_result.get("page"),
-            "size": kafka_result.get("size"),
-            "total": kafka_result.get("total"),
-            "users": serializer.validated_data,
+    def update(self, request, *args, **kwargs):
+        """
+        Update a user instance by combining Kafka and database data.
+        Handles validation, updates the user in the database, sends a Kafka message,
+        and returns the updated user data.
+        """
+        print("Entering update function")
+        user_instance = self.get_object()
+        print("user_instance:", user_instance)
+        user_id = user_instance.id
+        serializer = UserUpdateSerializer(instance=user_instance, data=request.data)
+        serializer.is_valid(raise_exception=True)
+        print("validated_data before save:", serializer.validated_data)
+        temp = serializer.save()
+        print("db_user after serializer update:", temp)
+        print("validated_data after save:", serializer.validated_data)
+        message = {
+            "event_type": "UPDATE_USER_REQUEST",
+            "user_id": str(user_id),
+            "username": serializer.validated_data.get("username"),
         }
-        return Response(response_data)
+        kafka_data = self._get_kafka_result(message, handle_update_user_result)
+        db_data = self._get_user_data_from_db(user_id)
+        serializer = self._validate_serializer(self.get_serializer(data={**kafka_data, **db_data}))
+        return Response(serializer.validated_data)
 
 
 class InvitationViewSet(

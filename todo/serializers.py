@@ -204,9 +204,30 @@ class ResendVerificationSerializer(ResetSerializer):
 
 
 class UsersQueryParamsSerializer(serializers.Serializer):
-    page = serializers.IntegerField()
-    size = serializers.IntegerField()
-    username = serializers.CharField(required=False, allow_null=True, allow_blank=True)
+    page = serializers.IntegerField(required=False, allow_null=True)
+    size = serializers.IntegerField(required=False, allow_null=True)
+    username = serializers.CharField(required=False, allow_null=True)
     is_active = serializers.BooleanField(required=False, allow_null=True)
     is_superuser = serializers.BooleanField(required=False, allow_null=True)
-    sort = serializers.CharField()
+    sort = serializers.CharField(required=False, allow_null=True)
+
+
+class UserUpdateSerializer(serializers.Serializer):
+    username = serializers.CharField(
+        max_length=150,
+        required=False,
+        allow_null=True,
+    )
+    avatar_url = serializers.URLField(
+        required=False,
+        allow_null=True,
+    )
+
+    def update(self, instance, validated_data):
+        """
+        Update the user instance with new avatar_url or username if provided.
+        """
+        if "avatar_url" in validated_data:
+            instance.avatar_url = validated_data["avatar_url"]
+            instance.save()
+        return instance
