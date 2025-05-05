@@ -189,3 +189,10 @@ def handle_update_user_result(message: dict):
     """
     handle_error_event(message, error_code="update_user_error")
     return parse_user_data_from_message(message)
+
+
+def handle_delete_user_result(message: dict):
+    """
+    Handle the result of a 'DELETE_USER_REQUEST' and validate the deletion process.
+    """
+    handle_error_event(message, error_code="delete_user_error")

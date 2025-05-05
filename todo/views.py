@@ -16,6 +16,7 @@ from rest_framework.viewsets import GenericViewSet
 from core.kafka_utils import KafkaManager
 from todo.filters import TaskFilterBackend
 from todo.message_handlers import (
+    handle_delete_user_result,
     handle_get_user_result,
     handle_get_users_result,
     handle_login_result,
@@ -524,6 +525,23 @@ class UserViewSet(viewsets.ModelViewSet):
         db_data = self._get_user_data_from_db(user_id)
         serializer = self._validate_serializer(self.get_serializer(data={**kafka_data, **db_data}))
         return Response(serializer.validated_data)
+
+    def destroy(self, request, *args, **kwargs):
+        """
+        Delete a user instance by sending a DELETE_USER_REQUEST
+        to Kafka and removing the user from the database.
+        """
+        print("Entering delete function")
+        user_instance = self.get_object()
+        print("user_instance:", user_instance)
+        user_id = user_instance.id
+        message = {
+            "event_type": "DELETE_USER_REQUEST",
+            "user_id": str(user_id),
+        }
+        self._get_kafka_result(message, handle_delete_user_result)
+        user_instance.delete()
+        return Response(status=status.HTTP_204_NO_CONTENT)
 
 
 class InvitationViewSet(
