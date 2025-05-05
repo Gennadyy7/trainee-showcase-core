@@ -82,8 +82,9 @@ class ProjectViewSet(viewsets.ModelViewSet):
     @atomic
     def perform_create(self, serializer):
         """Create project and assign admin role to creator."""
-        project = serializer.save()
         creator = self.request.user
+        project = serializer.save(created_by=creator)
+
         admin_role, created = Role.objects.get_or_create(name="admin")
         if created:
             all_permissions = Permission.objects.all()
@@ -93,7 +94,6 @@ class ProjectViewSet(viewsets.ModelViewSet):
             project=project,
             user=creator,
             role=admin_role,
-            created_by=creator,
         )
 
 
