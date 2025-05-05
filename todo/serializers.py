@@ -69,6 +69,22 @@ class TaskSerializer(serializers.ModelSerializer):
         fields = "__all__"
         read_only_fields = ["created_by"]
 
+    def validate_performers(self, value):
+        """
+        Verifies that only project participants can be designated as task performers.
+        """
+        project = self.initial_data.get("project")
+        if not project:
+            return value
+
+        project_users = ProjectUser.objects.filter(project=project).values_list("user", flat=True)
+        for user in value:
+            if user.id not in project_users:
+                raise serializers.ValidationError(
+                    f"User {user.id} is not a member of project {project}"
+                )
+        return value
+
 
 class PermissionSerializer(serializers.ModelSerializer):
     class Meta:
