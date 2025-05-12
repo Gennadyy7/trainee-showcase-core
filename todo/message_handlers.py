@@ -196,3 +196,15 @@ def handle_delete_user_result(message: dict):
     Handle the result of a 'DELETE_USER_REQUEST' and validate the deletion process.
     """
     handle_error_event(message, error_code="delete_user_error")
+
+
+def handle_generate_upload_url_result(message: dict):
+    """
+    Handle the result of generating an upload URL and return its details.
+    """
+    handle_error_event(message, error_code="generate_upload_url_error")
+    return {
+        "upload_url": message.get("upload_url"),
+        "expires_at": message.get("expires_at"),
+        "s3_key": message.get("s3_key"),
+    }

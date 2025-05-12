@@ -17,6 +17,7 @@ from core.kafka_utils import KafkaManager
 from todo.filters import TaskFilterBackend
 from todo.message_handlers import (
     handle_delete_user_result,
+    handle_generate_upload_url_result,
     handle_get_user_result,
     handle_get_users_result,
     handle_login_result,
@@ -392,15 +393,18 @@ class UserViewSet(viewsets.ModelViewSet):
     pagination_class = StandardPagination
 
     @staticmethod
-    def _get_kafka_result(message, handler):
+    def _get_kafka_result(
+        message, handler, sending_topic=None, receiving_topic=None, group_id=None
+    ):
         """Common method for working with Kafka"""
         kafka_manager = KafkaManager()
-        request_id = kafka_manager.send_message(settings.KAFKA_CORE_TO_AUTH_TOPIC, message)
-        print(f"CORE: Message sent: {message}")
+        request_id = kafka_manager.send_message(
+            settings.KAFKA_CORE_TO_AUTH_TOPIC if not sending_topic else sending_topic, message
+        )
 
         result = kafka_manager.consume_messages(
-            topics=[settings.KAFKA_AUTH_TO_CORE_TOPIC],
-            group_id="temp_group",
+            topics=[settings.KAFKA_AUTH_TO_CORE_TOPIC if not receiving_topic else receiving_topic],
+            group_id="temp_group" if not group_id else group_id,
             message_handler=handler,
             expected_request_id=request_id,
         )
@@ -473,6 +477,45 @@ class UserViewSet(viewsets.ModelViewSet):
         """Get current authenticated user details"""
         print("Entering me function")
         return self._get_user_response(request.user.id)
+
+    @action(
+        detail=False,
+        methods=["post"],
+        url_path="me/avatar/upload",
+        permission_classes=[IsAuthenticated],
+    )
+    def upload_avatar(self, request, *args, **kwargs):
+        """Upload avatar for the current authenticated user."""
+        print("Entering upload_avatar function")
+        user = request.user
+        user_id = user.id
+        content_type = request.data.get("content_type")
+        message = {
+            "event_type": "UPLOAD_URL_REQUEST",
+            "file_type": "avatar",
+            "associated_id": str(user_id),
+            "content_type": content_type,
+        }
+        kafka_data = self._get_kafka_result(
+            message,
+            handle_generate_upload_url_result,
+            settings.KAFKA_CORE_TO_FILE_TOPIC,
+            settings.KAFKA_FILE_TO_CORE_TOPIC,
+            "file_group",
+        )
+        print("upload_avatar приняла такие данные:", kafka_data)
+        s3_key = kafka_data["s3_key"]
+        public_url = f"{settings.S3_PUBLIC_URL}/{settings.S3_BUCKET_NAME}/{s3_key}"
+        print("Сформирована публичная ссылка:", public_url)
+        user.avatar_url = public_url
+        user.save()
+
+        return Response(
+            {
+                "upload_url": kafka_data["upload_url"],
+                "expires_at": kafka_data["expires_at"],
+            }
+        )
 
     def list(self, request, *args, **kwargs):
         """Retrieve paginated/filtered users list"""

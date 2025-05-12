@@ -22,7 +22,7 @@ class ProjectSerializer(serializers.ModelSerializer):
 
 class UserSerializer(serializers.Serializer):
     id = serializers.UUIDField()
-    avatar_url = serializers.URLField(allow_null=True)
+    avatar_url = serializers.CharField(allow_null=True)  # In the future, return a URLField
     is_staff = serializers.BooleanField()
 
     email = serializers.EmailField()
