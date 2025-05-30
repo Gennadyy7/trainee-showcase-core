@@ -110,3 +110,7 @@ dmypy.json
 .Trashes
 ehthumbs.db
 Thumbs.db
+/localstack_data/cache/server.test.pem.key
+/localstack_data/cache/machine.json
+/localstack_data/cache/server.test.pem.crt
+/localstack_data/cache/server.test.pem
