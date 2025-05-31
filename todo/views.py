@@ -100,6 +100,95 @@ class ProjectViewSet(viewsets.ModelViewSet):
             role=admin_role,
         )
 
+    @action(
+        detail=True,
+        methods=["post"],
+        url_path="logo/upload",
+    )
+    def upload_logo(self, request, *args, **kwargs):
+        """
+        Upload logo for the project.
+        Generates pre-signed URL for direct upload to S3.
+        """
+        project = self.get_object()
+        content_type = request.data.get("content_type")
+
+        if project.logo_url:
+            return Response(
+                {"detail": "Project already has a logo. Delete it first."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        message = {
+            "event_type": "UPLOAD_URL_REQUEST",
+            "file_type": "project_logo",
+            "associated_id": str(project.id),
+            "content_type": content_type,
+        }
+
+        kafka_manager = KafkaManager()
+        request_id = kafka_manager.send_message(settings.KAFKA_CORE_TO_FILE_TOPIC, message)
+
+        kafka_data = kafka_manager.consume_messages(
+            topics=[settings.KAFKA_FILE_TO_CORE_TOPIC],
+            group_id="file_group",
+            message_handler=handle_generate_upload_url_result,
+            expected_request_id=request_id,
+        )
+
+        s3_key = kafka_data["s3_key"]
+        public_url = f"{settings.S3_PUBLIC_URL}/{settings.S3_BUCKET_NAME}/{s3_key}"
+        project.logo_url = public_url
+        project.save()
+
+        return Response(
+            {
+                "upload_url": kafka_data["upload_url"],
+                "expires_at": kafka_data["expires_at"],
+            }
+        )
+
+    @action(
+        detail=True,
+        methods=["delete"],
+        url_path="logo/delete",
+        permission_classes=[ProjectPermission],
+    )
+    def delete_logo(self, request, *args, **kwargs):
+        """
+        Delete logo for the project.
+        """
+        project = self.get_object()
+
+        if not project.logo_url:
+            return Response(
+                {"detail": "No logo found for this project."}, status=status.HTTP_404_NOT_FOUND
+            )
+
+        s3_key = project.logo_url.split("/")[-1]
+
+        message = {
+            "event_type": "DELETE_FILE_REQUEST",
+            "file_type": "project_logo",
+            "associated_id": str(project.id),
+            "s3_key": s3_key,
+        }
+
+        kafka_manager = KafkaManager()
+        request_id = kafka_manager.send_message(settings.KAFKA_CORE_TO_FILE_TOPIC, message)
+
+        kafka_manager.consume_messages(
+            topics=[settings.KAFKA_FILE_TO_CORE_TOPIC],
+            group_id="file_group",
+            message_handler=handle_delete_file_result,
+            expected_request_id=request_id,
+        )
+
+        project.logo_url = None
+        project.save()
+
+        return Response(status=status.HTTP_204_NO_CONTENT)
+
 
 class TaskViewSet(viewsets.ModelViewSet):
     queryset = Task.objects.all()
@@ -169,7 +258,6 @@ class TaskViewSet(viewsets.ModelViewSet):
             {
                 "upload_url": kafka_data["upload_url"],
                 "expires_at": kafka_data["expires_at"],
-                "file_url": public_url,
             }
         )
 
