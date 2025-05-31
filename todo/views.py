@@ -30,6 +30,7 @@ from todo.message_handlers import (
     handle_update_user_result,
 )
 from todo.models import (
+    Attachment,
     Invitation,
     Permission,
     Project,
@@ -44,6 +45,7 @@ from todo.permissions import (
     IsSafeOrSuperUser,
     ProjectPermission,
     ProjectUserPermission,
+    TaskAttachmentPermission,
     TaskPermission,
     UserPermission,
 )
@@ -121,6 +123,95 @@ class TaskViewSet(viewsets.ModelViewSet):
     def perform_create(self, serializer):
         """Automatically set current user as task creator."""
         serializer.save(created_by=self.request.user)
+
+    @action(
+        detail=True,
+        methods=["post"],
+        url_path="attachment/upload",
+        permission_classes=[TaskAttachmentPermission],
+    )
+    def upload_attachment(self, request, *args, **kwargs):
+        """
+        Upload attachment for the task.
+        Generates pre-signed URL for direct upload to S3.
+        """
+        task = self.get_object()
+        content_type = request.data.get("content_type")
+
+        if hasattr(task, "attachment"):
+            return Response(
+                {"detail": "Task already has an attachment. Delete it first."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        message = {
+            "event_type": "UPLOAD_URL_REQUEST",
+            "file_type": "task_attachment",
+            "associated_id": str(task.id),
+            "content_type": content_type,
+        }
+
+        kafka_manager = KafkaManager()
+        request_id = kafka_manager.send_message(settings.KAFKA_CORE_TO_FILE_TOPIC, message)
+
+        kafka_data = kafka_manager.consume_messages(
+            topics=[settings.KAFKA_FILE_TO_CORE_TOPIC],
+            group_id="file_group",
+            message_handler=handle_generate_upload_url_result,
+            expected_request_id=request_id,
+        )
+
+        s3_key = kafka_data["s3_key"]
+        public_url = f"{settings.S3_PUBLIC_URL}/{settings.S3_BUCKET_NAME}/{s3_key}"
+        Attachment.objects.create(task=task, file_url=public_url)
+
+        return Response(
+            {
+                "upload_url": kafka_data["upload_url"],
+                "expires_at": kafka_data["expires_at"],
+                "file_url": public_url,
+            }
+        )
+
+    @action(
+        detail=True,
+        methods=["delete"],
+        url_path="attachment/delete",
+        permission_classes=[TaskAttachmentPermission],
+    )
+    def delete_attachment(self, request, *args, **kwargs):
+        """
+        Delete attachment for the task.
+        """
+        task = self.get_object()
+
+        if not hasattr(task, "attachment"):
+            return Response(
+                {"detail": "No attachment found for this task."}, status=status.HTTP_404_NOT_FOUND
+            )
+
+        attachment = task.attachment
+        s3_key = attachment.file_url.split("/")[-1]
+
+        message = {
+            "event_type": "DELETE_FILE_REQUEST",
+            "file_type": "task_attachment",
+            "associated_id": str(task.id),
+            "s3_key": s3_key,
+        }
+
+        kafka_manager = KafkaManager()
+        request_id = kafka_manager.send_message(settings.KAFKA_CORE_TO_FILE_TOPIC, message)
+
+        kafka_manager.consume_messages(
+            topics=[settings.KAFKA_FILE_TO_CORE_TOPIC],
+            group_id="file_group",
+            message_handler=handle_delete_file_result,
+            expected_request_id=request_id,
+        )
+
+        attachment.delete()
+        return Response(status=status.HTTP_204_NO_CONTENT)
 
 
 class RoleViewSet(viewsets.ModelViewSet):

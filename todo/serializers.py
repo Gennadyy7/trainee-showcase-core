@@ -63,11 +63,41 @@ class TaskSerializer(serializers.ModelSerializer):
     subscribers = serializers.PrimaryKeyRelatedField(
         queryset=get_user_model().objects.all(), many=True, required=False
     )
+    attachment_url = serializers.SerializerMethodField()
 
     class Meta:
         model = Task
-        fields = "__all__"
-        read_only_fields = ["created_by"]
+        fields = [
+            "id",
+            "deadline",
+            "performers",
+            "subscribers",
+            "title",
+            "description",
+            "status",
+            "priority",
+            "created_at",
+            "updated_at",
+            "is_notification_sent",
+            "project",
+            "created_by",
+            "attachment_url",
+        ]
+        read_only_fields = [
+            "id",
+            "created_by",
+            "created_at",
+            "updated_at",
+            "attachment_url",
+        ]
+
+    @staticmethod
+    def get_attachment_url(obj):
+        """Get the file URL of the task's
+        attachment or None if no attachment exists."""
+        if hasattr(obj, "attachment"):
+            return obj.attachment.file_url
+        return None
 
     def validate_performers(self, value):
         """

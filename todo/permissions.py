@@ -5,7 +5,7 @@ from rest_framework import permissions
 from rest_framework.exceptions import ValidationError
 from rest_framework.permissions import BasePermission
 
-from todo.models import Permission, Project, ProjectUser
+from todo.models import Permission, Project, ProjectUser, Task
 
 
 class GeneralPermission(BasePermission):
@@ -93,6 +93,13 @@ class GeneralPermission(BasePermission):
             return self._check_obj_permissions(user, Permission.NULLIFY_FIELD, obj, field_name)
         return self._check_obj_permissions(user, Permission.EDIT_FIELD, obj, field_name)
 
+    @staticmethod
+    def _get_project_id_for_permission_check(request):
+        project_id = request.data.get("project") if request.data else None
+        if not project_id:
+            raise ValidationError({"project": ["This field is required."]})
+        return project_id
+
     def has_permission(self, request, view):  # pylint: disable=W0613
         """Check global permissions for actions."""
         if self.TARGET_MODEL is None:
@@ -106,7 +113,7 @@ class GeneralPermission(BasePermission):
         if not action:
             return False
         if action == Permission.CREATE:
-            project_id = request.data.get("project") if request.data else None
+            project_id = self._get_project_id_for_permission_check(request)
             if not project_id:
                 raise ValidationError({"project": ["This field is required."]})
             try:
@@ -181,3 +188,18 @@ class IsInvitedUser(BasePermission):
         if isinstance(user, AnonymousUser):
             return False
         return obj.invited_user == user
+
+
+class TaskAttachmentPermission(TaskPermission):
+    @staticmethod
+    def _get_project_id_for_permission_check(request):
+        task_id = request.parser_context["kwargs"].get("pk")
+        if not task_id:
+            raise ValidationError({"task": ["Task ID is missing in URL."]})
+
+        try:
+            task = Task.objects.get(id=task_id)
+            print("task in permission check:", task)
+            return str(task.project.id)
+        except Task.DoesNotExist as exc:
+            raise ValidationError({"task": ["Task with this ID does not exist."]}) from exc

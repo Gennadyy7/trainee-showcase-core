@@ -190,4 +190,4 @@ KAFKA_CORE_TO_FILE_TOPIC = "core-file"
 KAFKA_CONSUMER_GROUP = "core-service-group"
 
 S3_PUBLIC_URL = "http://localstack:4566"
-S3_BUCKET_NAME = "local-bucket"
+S3_BUCKET_NAME = "files"
