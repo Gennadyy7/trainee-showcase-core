@@ -16,6 +16,7 @@ from rest_framework.viewsets import GenericViewSet
 from core.kafka_utils import KafkaManager
 from todo.filters import TaskFilterBackend
 from todo.message_handlers import (
+    handle_delete_file_result,
     handle_delete_user_result,
     handle_generate_upload_url_result,
     handle_get_user_result,
@@ -516,6 +517,41 @@ class UserViewSet(viewsets.ModelViewSet):
                 "expires_at": kafka_data["expires_at"],
             }
         )
+
+    @action(
+        detail=False,
+        methods=["delete"],
+        url_path="me/avatar/delete",
+        permission_classes=[IsAuthenticated],
+    )
+    def delete_avatar(self, request, *args, **kwargs):
+        """Delete the current authenticated user's avatar."""
+        print("Entering delete_avatar function")
+        user = request.user
+        user_id = user.id
+
+        if not user.avatar_url:
+            return Response({"detail": "Avatar not found."}, status=status.HTTP_404_NOT_FOUND)
+
+        message = {
+            "event_type": "DELETE_FILE_REQUEST",
+            "file_type": "avatar",
+            "associated_id": str(user_id),
+            "s3_key": user.avatar_url.split("/")[-1],
+        }
+
+        self._get_kafka_result(
+            message,
+            handle_delete_file_result,
+            sending_topic=settings.KAFKA_CORE_TO_FILE_TOPIC,
+            receiving_topic=settings.KAFKA_FILE_TO_CORE_TOPIC,
+            group_id="file_group",
+        )
+
+        user.avatar_url = None
+        user.save(update_fields=["avatar_url"])
+
+        return Response(status=status.HTTP_204_NO_CONTENT)
 
     def list(self, request, *args, **kwargs):
         """Retrieve paginated/filtered users list"""

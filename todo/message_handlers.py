@@ -208,3 +208,10 @@ def handle_generate_upload_url_result(message: dict):
         "expires_at": message.get("expires_at"),
         "s3_key": message.get("s3_key"),
     }
+
+
+def handle_delete_file_result(message: dict):
+    """
+    Handle the result of file deletion.
+    """
+    handle_error_event(message, error_code="delete_file_error")
