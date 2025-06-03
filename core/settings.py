@@ -187,6 +187,7 @@ KAFKA_AUTH_TO_CORE_TOPIC = "auth-core"
 KAFKA_CORE_TO_AUTH_TOPIC = "core-auth"
 KAFKA_FILE_TO_CORE_TOPIC = "file-core"
 KAFKA_CORE_TO_FILE_TOPIC = "core-file"
+KAFKA_CORE_TO_ANALYTICS_TOPIC = "core-analytics"
 KAFKA_CONSUMER_GROUP = "core-service-group"
 
 S3_PUBLIC_URL = "http://localstack:4566"

@@ -279,3 +279,26 @@ class RolePermission(models.Model):
 
     def __str__(self):
         return f"RolePermission: {self.role.name} - {self.permission}"
+
+
+class TaskExecutionLog(models.Model):
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    task = models.ForeignKey(Task, on_delete=models.CASCADE, related_name="execution_logs")
+    start_time = models.DateTimeField(auto_now_add=True)
+    end_time = models.DateTimeField(null=True, blank=True)
+    performers = models.ManyToManyField(User)
+    cancelled = models.BooleanField(default=False)
+
+    class Meta:
+        ordering = ["-start_time"]
+
+    def __str__(self):
+        """Return string representation of the task execution log (task title and start time)."""
+        return f"Execution log for {self.task.title} ({self.start_time})"
+
+    @property
+    def duration(self):
+        """Calculate and return the duration between start_time and end_time if available."""
+        if self.end_time:
+            return self.end_time - self.start_time
+        return None

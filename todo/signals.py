@@ -1,9 +1,10 @@
 from django.apps import apps
 from django.core.exceptions import ObjectDoesNotExist
-from django.db.models.signals import post_migrate, pre_save
+from django.db.models.signals import post_migrate, post_save, pre_save
 from django.dispatch import receiver
+from django.utils import timezone
 
-from todo.models import Permission, Task
+from todo.models import Permission, Task, TaskExecutionLog
 
 
 @receiver(post_migrate)
@@ -59,3 +60,55 @@ def reset_notification_flag_on_deadline_change(
             instance.is_notification_sent = False
     except ObjectDoesNotExist:
         pass
+
+
+@receiver(pre_save, sender=Task)
+def store_previous_status(_sender, instance, **kwargs):
+    """Store the previous status of a Task instance before saving."""
+    if instance.pk:
+        try:
+            old_instance = Task.objects.get(pk=instance.pk)
+            instance._previous_status = old_instance.status
+        except Task.DoesNotExist:
+            instance._previous_status = None
+    else:
+        instance._previous_status = None
+
+
+@receiver(post_save, sender=Task)
+def handle_task_status_change(_sender, instance, created, **kwargs):
+    """Handle Task status changes and manage TaskExecutionLog accordingly:
+    - Creates a new log when entering IN_PROGRESS.
+    - Closes active logs when completing or cancelling.
+    """
+    if created:
+        return
+
+    previous_status = getattr(instance, "_previous_status", None)
+    if not previous_status:
+        raise ValueError("Previous status check called for new task")
+    current_status = instance.status
+
+    match previous_status, current_status:
+        case ps, cs if ps == cs:
+            return
+        case (
+            Task.STATUS_TO_DO | Task.STATUS_COMPLETED | Task.STATUS_CANCELLED,
+            Task.STATUS_IN_PROGRESS,
+        ):
+            TaskExecutionLog.objects.create(task=instance)
+        case Task.STATUS_IN_PROGRESS, Task.STATUS_COMPLETED:
+            active_log = TaskExecutionLog.objects.filter(
+                task=instance, end_time__isnull=True, cancelled=False
+            ).first()
+            if active_log:
+                active_log.end_time = timezone.now()
+                active_log.performers.set(instance.performers.all())
+                active_log.save()
+        case Task.STATUS_IN_PROGRESS, Task.STATUS_CANCELLED | Task.STATUS_TO_DO:
+            active_log = TaskExecutionLog.objects.filter(
+                task=instance, end_time__isnull=True, cancelled=False
+            ).first()
+            if active_log:
+                active_log.cancelled = True
+                active_log.save()

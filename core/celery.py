@@ -20,6 +20,11 @@ app.conf.beat_schedule = {
         "task": "todo.tasks.notify_task_deadline",
         "schedule": 30.0,
     },
+    "send-analytics-data": {
+        "task": "todo.tasks.send_analytics_data",
+        "schedule": 60.0,
+        # "schedule": crontab(minute=0, hour="*"),
+    },
 }
 
 app.autodiscover_tasks()

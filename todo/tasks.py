@@ -4,9 +4,13 @@ from datetime import timedelta
 import aioboto3
 from botocore.exceptions import BotoCoreError, ClientError
 from celery import shared_task
+from django.conf import settings
+from django.db.models import Avg, F
 from django.utils import timezone
 
-from .models import Invitation, Notification, Task
+from core.kafka_utils import KafkaManager
+
+from .models import Invitation, Notification, Project, Task, TaskExecutionLog, User
 
 
 async def send_email_ses(subject, message, recipient):
@@ -88,5 +92,78 @@ def send_invitation_email(invitation_id):
     )
     invitation.is_sent = success
     invitation.save()
+
+    return "Done"
+
+
+@shared_task
+def send_analytics_data():
+    """
+    Collects and sends analytics data to Kafka:
+    - Project statistics: task counts, status distribution, user counts and average task duration
+    - User statistics: project participation and weekly completed tasks
+    - Sends compiled data to the ANALYTICS Kafka topic
+    """
+    now = timezone.now()
+    last_week = now - timedelta(days=7)
+
+    analytics_data = {
+        "projects": [],
+        "users": [],
+    }
+
+    for project in Project.objects.prefetch_related("tasks", "users").all():
+        task_queryset = project.tasks.all()
+        task_count = task_queryset.count()
+
+        status_distribution = {}
+        for status_code, status_label in Task.STATUS_CHOICES.items():
+            count = task_queryset.filter(status=status_code).count()
+            if count > 0:
+                status_distribution[status_label] = count
+
+        user_count = project.users.count()
+
+        avg_duration = (
+            TaskExecutionLog.objects.filter(
+                task__project=project, end_time__isnull=False, cancelled=False
+            )
+            .annotate(duration=F("end_time") - F("start_time"))
+            .aggregate(avg_duration=Avg("duration"))["avg_duration"]
+        )
+
+        analytics_data["projects"].append(
+            {
+                "project_id": str(project.id),
+                "task_count": task_count,
+                "status_distribution": status_distribution,
+                "user_count": user_count,
+                "avg_task_time": str(avg_duration) if avg_duration else None,
+            }
+        )
+
+    for user in User.objects.prefetch_related("projects", "assigned_tasks").all():
+        project_count = user.projects.count()
+
+        completed_tasks_weekly = TaskExecutionLog.objects.filter(
+            performers=user, end_time__isnull=False, cancelled=False, end_time__gte=last_week
+        ).count()
+
+        analytics_data["users"].append(
+            {
+                "user_id": str(user.id),
+                "project_count": project_count,
+                "weekly_completed_tasks": completed_tasks_weekly,
+            }
+        )
+
+    kafka_manager = KafkaManager()
+    message = {
+        "event_type": "ANALYTICS_DATA",
+        "data": analytics_data,
+        "timestamp": now.isoformat(),
+    }
+    print("Будет отправлено такое сообщение для аналитики:", message)
+    kafka_manager.send_message(settings.KAFKA_CORE_TO_ANALYTICS_TOPIC, message)
 
     return "Done"
