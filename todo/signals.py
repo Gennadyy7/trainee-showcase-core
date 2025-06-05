@@ -63,7 +63,7 @@ def reset_notification_flag_on_deadline_change(
 
 
 @receiver(pre_save, sender=Task)
-def store_previous_status(_sender, instance, **kwargs):
+def store_previous_status(sender, instance, **kwargs):  # pylint: disable=W0613
     """Store the previous status of a Task instance before saving."""
     if instance.pk:
         try:
@@ -76,7 +76,7 @@ def store_previous_status(_sender, instance, **kwargs):
 
 
 @receiver(post_save, sender=Task)
-def handle_task_status_change(_sender, instance, created, **kwargs):
+def handle_task_status_change(sender, instance, created, **kwargs):  # pylint: disable=W0613
     """Handle Task status changes and manage TaskExecutionLog accordingly:
     - Creates a new log when entering IN_PROGRESS.
     - Closes active logs when completing or cancelling.

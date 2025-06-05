@@ -19,6 +19,7 @@ from todo.message_handlers import (
     handle_delete_file_result,
     handle_delete_user_result,
     handle_generate_upload_url_result,
+    handle_get_user_project_stats_result,
     handle_get_user_result,
     handle_get_users_result,
     handle_login_result,
@@ -526,46 +527,6 @@ class ResendVerificationAPIView(APIView):
         return Response(data=result_data, status=status.HTTP_200_OK)
 
 
-# class GetMeAPIView(APIView):
-#     def get(self, request):
-#         """
-#         Handle GET request to retrieve the current user's details.
-#         """
-#         print("Вход в функцию запроса get для me")
-#         user_id = request.user.id
-#
-#         kafka_manager = KafkaManager()
-#         message = {
-#             "user_id": str(user_id),
-#             "event_type": "GET_ME_REQUEST",
-#         }
-#         request_id = kafka_manager.send_message(settings.KAFKA_CORE_TO_AUTH_TOPIC, message)
-#         print("CORE: Сообщение отправлено", message)
-#
-#         user_data_left = kafka_manager.consume_messages(
-#             topics=[settings.KAFKA_AUTH_TO_CORE_TOPIC],
-#             group_id="temp_group",
-#             message_handler=handle_get_me_result,
-#             expected_request_id=request_id,
-#         )
-#         print("CORE: Сообщение получено:", user_data_left)
-#
-#         user_model = get_user_model()
-#         user_data_right = user_model.objects.get(id=user_id)
-#         serializer = UserRegistrationSerializer(user_data_right)
-#         user_data_right_dict = serializer.data
-#         print("user_data_right_dict", user_data_right_dict)
-#
-#         combined_data = {**user_data_left, **user_data_right_dict}
-#
-#         serializer = UserSerializer(data=combined_data)
-#         if not serializer.is_valid():
-#             return Response(serializer.errors, status=status.HTTP_500_INTERNAL_SERVER_ERROR)
-#         validated_data = serializer.validated_data
-#
-#         return Response(validated_data)
-
-
 class UserViewSet(viewsets.ModelViewSet):
     queryset = get_user_model().objects.all()
     serializer_class = UserSerializer
@@ -800,6 +761,34 @@ class UserViewSet(viewsets.ModelViewSet):
         self._get_kafka_result(message, handle_delete_user_result)
         user_instance.delete()
         return Response(status=status.HTTP_204_NO_CONTENT)
+
+    @action(
+        detail=False,
+        methods=["get"],
+        url_path="me/stats",
+        permission_classes=[IsAuthenticated],
+    )
+    def get_user_project_stats(self, request, *args, **kwargs):
+        """Request and return user project statistics via Kafka."""
+        user = request.user
+        user_id = user.id
+        # project_ids = list(user.projects.values_list('id', flat=True))
+        project_ids = [
+            str(project_id) for project_id in user.projects.values_list("id", flat=True)
+        ]
+        message = {
+            "event_type": "REQUEST_USER_PROJECT_STATS",
+            "user_id": str(user_id),
+            "project_ids": project_ids,
+        }
+        kafka_result = self._get_kafka_result(
+            message,
+            handle_get_user_project_stats_result,
+            sending_topic=settings.KAFKA_CORE_TO_ANALYTICS_TOPIC,
+            receiving_topic=settings.KAFKA_ANALYTICS_TO_CORE_TOPIC,
+            group_id="analytics_stats_group",
+        )
+        return Response(kafka_result)
 
 
 class InvitationViewSet(
