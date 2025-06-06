@@ -48,10 +48,8 @@ def notify_task_deadline():
         deadline__lt=notification_window_end,
         is_notification_sent=False,
     )
-    print("Tasks to notify:", tasks_to_notify)
 
     for task in tasks_to_notify:
-        print("Task performers:", task.performers.all())
         for performer in task.performers.all():
             notification = Notification.objects.create(
                 recipient=performer,
@@ -163,7 +161,6 @@ def send_analytics_data():
         "data": analytics_data,
         "timestamp": now.isoformat(),
     }
-    print("Будет отправлено такое сообщение для аналитики:", message)
     kafka_manager.send_message(settings.KAFKA_CORE_TO_ANALYTICS_TOPIC, message)
 
     return "Done"

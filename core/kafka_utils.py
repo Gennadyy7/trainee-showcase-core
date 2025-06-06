@@ -92,7 +92,6 @@ class KafkaManager:
                     raise KafkaException(msg.error())
 
                 try:
-                    print("Сырое сообщение:", msg.value())
                     message_data = json.loads(msg.value().decode("utf-8"))
                     received_request_id = message_data.get("request_id")
                     if expected_request_id and received_request_id != expected_request_id:

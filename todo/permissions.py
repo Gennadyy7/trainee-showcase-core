@@ -199,7 +199,6 @@ class TaskAttachmentPermission(TaskPermission):
 
         try:
             task = Task.objects.get(id=task_id)
-            print("task in permission check:", task)
             return str(task.project.id)
         except Task.DoesNotExist as exc:
             raise ValidationError({"task": ["Task with this ID does not exist."]}) from exc

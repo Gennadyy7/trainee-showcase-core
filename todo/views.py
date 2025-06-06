@@ -334,7 +334,6 @@ class TokenVerificationAPIView(APIView):
         """
         Verify email token via Kafka communication.
         """
-        print("CORE: Будет отправлен данный токен", token)
 
         kafka_manager = KafkaManager()
         message = {
@@ -342,7 +341,6 @@ class TokenVerificationAPIView(APIView):
             "event_type": "VERIFY_EMAIL_REQUEST",
         }
         request_id = kafka_manager.send_message(settings.KAFKA_CORE_TO_AUTH_TOPIC, message)
-        print("CORE: Сообщение отправлено", message)
 
         detail = kafka_manager.consume_messages(
             topics=[settings.KAFKA_AUTH_TO_CORE_TOPIC],
@@ -350,7 +348,6 @@ class TokenVerificationAPIView(APIView):
             message_handler=handle_token_verification_result,
             expected_request_id=request_id,
         )
-        print("CORE: Сообщение получено:", detail)
 
         return Response({"detail": detail}, status=status.HTTP_200_OK)
 
@@ -362,7 +359,6 @@ class AuthorizationAPIView(APIView):
         """
         Authenticate user via Kafka communication.
         """
-        print("CORE: Будут отправлены такие данные авторизации", request.data)
         serializer = AuthorizationSerializer(data=request.data)
 
         if not serializer.is_valid():
@@ -376,7 +372,6 @@ class AuthorizationAPIView(APIView):
             "event_type": "LOGIN_REQUEST",
         }
         request_id = kafka_manager.send_message(settings.KAFKA_CORE_TO_AUTH_TOPIC, message)
-        print("CORE: Сообщение отправлено", message)
 
         result_data = kafka_manager.consume_messages(
             topics=[settings.KAFKA_AUTH_TO_CORE_TOPIC],
@@ -384,7 +379,6 @@ class AuthorizationAPIView(APIView):
             message_handler=handle_login_result,
             expected_request_id=request_id,
         )
-        print("CORE: Сообщение получено:", result_data)
 
         return Response(data=result_data, status=status.HTTP_200_OK)
 
@@ -396,7 +390,6 @@ class RefreshAPIView(APIView):
         """
         Refresh tokens via Kafka communication.
         """
-        print("CORE: Будут отправлены такие данные обновления токенов", request.data)
         serializer = RefreshSerializer(data=request.data)
 
         if not serializer.is_valid():
@@ -410,7 +403,6 @@ class RefreshAPIView(APIView):
             "event_type": "TOKEN_REFRESH_REQUEST",
         }
         request_id = kafka_manager.send_message(settings.KAFKA_CORE_TO_AUTH_TOPIC, message)
-        print("CORE: Сообщение отправлено", message)
 
         result_data = kafka_manager.consume_messages(
             topics=[settings.KAFKA_AUTH_TO_CORE_TOPIC],
@@ -418,7 +410,6 @@ class RefreshAPIView(APIView):
             message_handler=handle_refresh_result,
             expected_request_id=request_id,
         )
-        print("CORE: Сообщение получено:", result_data)
 
         return Response(data=result_data, status=status.HTTP_200_OK)
 
@@ -428,7 +419,6 @@ class ResetAPIView(APIView):
 
     def post(self, request):
         """Initiate password reset via Kafka."""
-        print("CORE: Будут отправлены такие данные сброса пароля", request.data)
         serializer = ResetSerializer(data=request.data)
 
         if not serializer.is_valid():
@@ -442,7 +432,6 @@ class ResetAPIView(APIView):
             "event_type": "PASSWORD_RESET_REQUEST",
         }
         request_id = kafka_manager.send_message(settings.KAFKA_CORE_TO_AUTH_TOPIC, message)
-        print("CORE: Сообщение отправлено", message)
 
         result_data = kafka_manager.consume_messages(
             topics=[settings.KAFKA_AUTH_TO_CORE_TOPIC],
@@ -450,7 +439,6 @@ class ResetAPIView(APIView):
             message_handler=handle_password_reset_initialization_result,
             expected_request_id=request_id,
         )
-        print("CORE: Сообщение получено:", result_data)
 
         return Response(data=result_data, status=status.HTTP_200_OK)
 
@@ -462,7 +450,6 @@ class ResetConfirmAPIView(APIView):
         """
         Confirm password reset via Kafka communication.
         """
-        print("CORE: Будут отправлены такие данные подтверждения сброса пароля", request.data)
         serializer = ResetConfirmSerializer(data=request.data)
 
         if not serializer.is_valid():
@@ -477,7 +464,6 @@ class ResetConfirmAPIView(APIView):
             "event_type": "PASSWORD_RESET_CONFIRM_REQUEST",
         }
         request_id = kafka_manager.send_message(settings.KAFKA_CORE_TO_AUTH_TOPIC, message)
-        print("CORE: Сообщение отправлено", message)
 
         result_data = kafka_manager.consume_messages(
             topics=[settings.KAFKA_AUTH_TO_CORE_TOPIC],
@@ -485,7 +471,6 @@ class ResetConfirmAPIView(APIView):
             message_handler=handle_password_reset_confirm_result,
             expected_request_id=request_id,
         )
-        print("CORE: Сообщение получено:", result_data)
 
         return Response(data=result_data, status=status.HTTP_200_OK)
 
@@ -497,10 +482,6 @@ class ResendVerificationAPIView(APIView):
         """
         Resend verification email via Kafka communication.
         """
-        print(
-            "CORE: Будут отправлены такие данные для повторной отправки письма верификации",
-            request.data,
-        )
         serializer = ResendVerificationSerializer(data=request.data)
 
         if not serializer.is_valid():
@@ -514,7 +495,6 @@ class ResendVerificationAPIView(APIView):
             "event_type": "RESEND_VERIFICATION_REQUEST",
         }
         request_id = kafka_manager.send_message(settings.KAFKA_CORE_TO_AUTH_TOPIC, message)
-        print("CORE: Сообщение отправлено", message)
 
         result_data = kafka_manager.consume_messages(
             topics=[settings.KAFKA_AUTH_TO_CORE_TOPIC],
@@ -522,7 +502,6 @@ class ResendVerificationAPIView(APIView):
             message_handler=handle_resend_verification_result,
             expected_request_id=request_id,
         )
-        print("CORE: Сообщение получено:", result_data)
 
         return Response(data=result_data, status=status.HTTP_200_OK)
 
@@ -549,7 +528,6 @@ class UserViewSet(viewsets.ModelViewSet):
             message_handler=handler,
             expected_request_id=request_id,
         )
-        print(f"CORE: Message received: {result}")
         return result
 
     def _get_user_data_from_kafka(self, user_id, event_type):
@@ -609,14 +587,12 @@ class UserViewSet(viewsets.ModelViewSet):
 
     def retrieve(self, request, *args, **kwargs):
         """Retrieve a single user instance"""
-        print("Entering retrieve function")
         user_id = self.get_object().id
         return self._get_user_response(user_id)
 
     @action(detail=False, methods=["get"], url_path="me", permission_classes=[IsAuthenticated])
     def me(self, request, *args, **kwargs):
         """Get current authenticated user details"""
-        print("Entering me function")
         return self._get_user_response(request.user.id)
 
     @action(
@@ -627,7 +603,6 @@ class UserViewSet(viewsets.ModelViewSet):
     )
     def upload_avatar(self, request, *args, **kwargs):
         """Upload avatar for the current authenticated user."""
-        print("Entering upload_avatar function")
         user = request.user
         user_id = user.id
         content_type = request.data.get("content_type")
@@ -644,10 +619,8 @@ class UserViewSet(viewsets.ModelViewSet):
             settings.KAFKA_FILE_TO_CORE_TOPIC,
             "file_group",
         )
-        print("upload_avatar приняла такие данные:", kafka_data)
         s3_key = kafka_data["s3_key"]
         public_url = f"{settings.S3_PUBLIC_URL}/{settings.S3_BUCKET_NAME}/{s3_key}"
-        print("Сформирована публичная ссылка:", public_url)
         user.avatar_url = public_url
         user.save()
 
@@ -666,7 +639,6 @@ class UserViewSet(viewsets.ModelViewSet):
     )
     def delete_avatar(self, request, *args, **kwargs):
         """Delete the current authenticated user's avatar."""
-        print("Entering delete_avatar function")
         user = request.user
         user_id = user.id
 
@@ -695,7 +667,6 @@ class UserViewSet(viewsets.ModelViewSet):
 
     def list(self, request, *args, **kwargs):
         """Retrieve paginated/filtered users list"""
-        print("Entering list function")
         params = self._parse_list_query_params(request)
 
         kafka_result = self._get_users_data_from_kafka(**params)
@@ -725,16 +696,11 @@ class UserViewSet(viewsets.ModelViewSet):
         Handles validation, updates the user in the database, sends a Kafka message,
         and returns the updated user data.
         """
-        print("Entering update function")
         user_instance = self.get_object()
-        print("user_instance:", user_instance)
         user_id = user_instance.id
         serializer = UserUpdateSerializer(instance=user_instance, data=request.data)
         serializer.is_valid(raise_exception=True)
-        print("validated_data before save:", serializer.validated_data)
-        temp = serializer.save()
-        print("db_user after serializer update:", temp)
-        print("validated_data after save:", serializer.validated_data)
+        serializer.save()
         message = {
             "event_type": "UPDATE_USER_REQUEST",
             "user_id": str(user_id),
@@ -750,9 +716,7 @@ class UserViewSet(viewsets.ModelViewSet):
         Delete a user instance by sending a DELETE_USER_REQUEST
         to Kafka and removing the user from the database.
         """
-        print("Entering delete function")
         user_instance = self.get_object()
-        print("user_instance:", user_instance)
         user_id = user_instance.id
         message = {
             "event_type": "DELETE_USER_REQUEST",

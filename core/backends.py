@@ -14,7 +14,6 @@ class ExternalAuthBackend:
         Sends an authentication request via Kafka and processes the response.
         Returns a tuple of (user, token) if successful, or None if authentication fails.
         """
-        print("Зашло в функцию аутентификации")
         auth_header = request.headers.get("Authorization")
         if not auth_header:
             return None
@@ -29,7 +28,6 @@ class ExternalAuthBackend:
             settings.KAFKA_CORE_TO_AUTH_TOPIC,
             {"event_type": "AUTHENTICATION_REQUEST", "token": token},
         )
-        print("Сообщение для аутентификации отправлено")
 
         try:
             user = kafka_manager.consume_messages(
@@ -49,7 +47,6 @@ class ExternalAuthBackend:
         Retrieve a user instance by its primary key (user_id).
         Returns the user object if found, or None if the user does not exist.
         """
-        print("Функция get user...")
         user_model = get_user_model()
         try:
             return user_model.objects.get(pk=user_id)

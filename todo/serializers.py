@@ -169,7 +169,6 @@ class UserRegistrationSerializer(serializers.ModelSerializer):
             "event_type": "USER_CREATION_REQUEST",
         }
         request_id = kafka_manager.send_message(settings.KAFKA_CORE_TO_AUTH_TOPIC, message)
-        print("CORE: Сообщение отправлено", message)
 
         user_instance = kafka_manager.consume_messages(
             topics=[settings.KAFKA_AUTH_TO_CORE_TOPIC],
@@ -177,7 +176,6 @@ class UserRegistrationSerializer(serializers.ModelSerializer):
             message_handler=handle_user_created,
             expected_request_id=request_id,
         )
-        print("CORE: Сообщение получено:", user_instance)
 
         if not user_instance:
             raise ValidationError("Failed to create an instance of the user shadow.")

@@ -220,7 +220,6 @@ def handle_delete_file_result(message: dict):
 def handle_get_user_project_stats_result(message: dict):
     """Handle and return user project stats from message."""
     handle_error_event(message, error_code="get_user_project_stats_error")
-    print("Содержание сообщения в хэндлере статистики:", message)
     return {
         "user_id": message.get("user_id"),
         "project_count": message.get("project_count"),
