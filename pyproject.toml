@@ -30,6 +30,7 @@ dependencies = [
     "dill (==0.3.6)",
     "djangorestframework-simplejwt (>=5.5.0,<6.0.0)",
     "confluent-kafka (>=2.9.0,<3.0.0)",
+    "drf-spectacular (>=0.28.0,<0.29.0)",
 ]
 
 [build-system]

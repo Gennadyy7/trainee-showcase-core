@@ -152,7 +152,7 @@ class UserRegistrationSerializer(serializers.ModelSerializer):
     email = serializers.EmailField(required=True, max_length=255, write_only=True)
     username = serializers.CharField(required=True, min_length=3, max_length=150, write_only=True)
     password = serializers.CharField(required=True, min_length=8, max_length=150, write_only=True)
-    avatar_url = serializers.URLField(required=False, allow_null=True)
+    avatar_url = serializers.URLField(required=False, allow_null=True, read_only=True)
 
     class Meta:
         model = get_user_model()
