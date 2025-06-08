@@ -5,6 +5,7 @@ from django.contrib.auth import get_user_model
 from django.db.models import Q
 from django.db.transaction import atomic
 from django.utils import timezone
+from drf_spectacular.utils import extend_schema
 from rest_framework import filters, mixins, status, viewsets
 from rest_framework.decorators import action
 from rest_framework.exceptions import ValidationError
@@ -69,6 +70,7 @@ from todo.serializers import (
 )
 
 
+@extend_schema(tags=["CRUD For Project Entity/Setting And Removing Project Logo"])
 class ProjectViewSet(viewsets.ModelViewSet):
     queryset = Project.objects.all()
     serializer_class = ProjectSerializer
@@ -191,6 +193,7 @@ class ProjectViewSet(viewsets.ModelViewSet):
         return Response(status=status.HTTP_204_NO_CONTENT)
 
 
+@extend_schema(tags=["CRUD For Task Entity/Setting And Removing Task Attachment"])
 class TaskViewSet(viewsets.ModelViewSet):
     queryset = Task.objects.all()
     serializer_class = TaskSerializer
@@ -303,30 +306,35 @@ class TaskViewSet(viewsets.ModelViewSet):
         return Response(status=status.HTTP_204_NO_CONTENT)
 
 
+@extend_schema(tags=["CRUD For Role Entity"])
 class RoleViewSet(viewsets.ModelViewSet):
     queryset = Role.objects.all()
     serializer_class = RoleSerializer
     permission_classes = [IsSafeOrSuperUser]
 
 
+@extend_schema(tags=["Reading For The Permission Entity"])
 class PermissionViewSet(mixins.RetrieveModelMixin, mixins.ListModelMixin, GenericViewSet):
     queryset = Permission.objects.all()
     serializer_class = PermissionSerializer
     permission_classes = [IsAuthenticated]
 
 
+@extend_schema(tags=["CRUD For The Entity Of Links Between Projects And Users"])
 class ProjectUserViewSet(viewsets.ModelViewSet):
     queryset = ProjectUser.objects.all()
     serializer_class = ProjectUserSerializer
     permission_classes = [ProjectUserPermission]
 
 
+@extend_schema(tags=["User Registration"])
 class UserRegistrationViewSet(mixins.CreateModelMixin, GenericViewSet):
     queryset = get_user_model().objects.all()
     serializer_class = UserRegistrationSerializer
     permission_classes: List[Type[BasePermission]] = []
 
 
+@extend_schema(tags=["Token Verification"])
 class TokenVerificationAPIView(APIView):
     permission_classes: List[Type[BasePermission]] = []
 
@@ -352,6 +360,7 @@ class TokenVerificationAPIView(APIView):
         return Response({"detail": detail}, status=status.HTTP_200_OK)
 
 
+@extend_schema(tags=["Authorization"])
 class AuthorizationAPIView(APIView):
     permission_classes: List[Type[BasePermission]] = []
 
@@ -383,6 +392,7 @@ class AuthorizationAPIView(APIView):
         return Response(data=result_data, status=status.HTTP_200_OK)
 
 
+@extend_schema(tags=["Refresh Token (JWT)"])
 class RefreshAPIView(APIView):
     permission_classes: List[Type[BasePermission]] = []
 
@@ -414,6 +424,7 @@ class RefreshAPIView(APIView):
         return Response(data=result_data, status=status.HTTP_200_OK)
 
 
+@extend_schema(tags=["Password Reset"])
 class ResetAPIView(APIView):
     permission_classes: List[Type[BasePermission]] = []
 
@@ -443,6 +454,7 @@ class ResetAPIView(APIView):
         return Response(data=result_data, status=status.HTTP_200_OK)
 
 
+@extend_schema(tags=["Password Reset"])
 class ResetConfirmAPIView(APIView):
     permission_classes: List[Type[BasePermission]] = []
 
@@ -475,6 +487,7 @@ class ResetConfirmAPIView(APIView):
         return Response(data=result_data, status=status.HTTP_200_OK)
 
 
+@extend_schema(tags=["Resend Verification Token"])
 class ResendVerificationAPIView(APIView):
     permission_classes: List[Type[BasePermission]] = []
 
@@ -506,7 +519,20 @@ class ResendVerificationAPIView(APIView):
         return Response(data=result_data, status=status.HTTP_200_OK)
 
 
-class UserViewSet(viewsets.ModelViewSet):
+@extend_schema(
+    tags=[
+        "RUD For User Entity/"
+        "Setting And Removing User Avatar/"
+        "Retrieving User Statistics And Related Projects"
+    ]
+)
+class UserViewSet(
+    mixins.RetrieveModelMixin,
+    mixins.UpdateModelMixin,
+    mixins.DestroyModelMixin,
+    mixins.ListModelMixin,
+    GenericViewSet,
+):
     queryset = get_user_model().objects.all()
     serializer_class = UserSerializer
     permission_classes = [UserPermission]
@@ -755,6 +781,7 @@ class UserViewSet(viewsets.ModelViewSet):
         return Response(kafka_result)
 
 
+@extend_schema(tags=["CRD For Invitation Entity/Acceptance Of Invitation"])
 class InvitationViewSet(
     mixins.CreateModelMixin,
     mixins.RetrieveModelMixin,

@@ -17,21 +17,23 @@ class ProjectSerializer(serializers.ModelSerializer):
     class Meta:
         model = Project
         fields = "__all__"
-        read_only_fields = ["created_by"]
+        read_only_fields = ["created_by", "logo_url"]
 
 
 class UserSerializer(serializers.Serializer):
-    id = serializers.UUIDField()
-    avatar_url = serializers.CharField(allow_null=True)  # In the future, return a URLField
+    id = serializers.UUIDField(read_only=True)
+    avatar_url = serializers.CharField(
+        allow_null=True, read_only=True
+    )  # In the future, return a URLField
     is_staff = serializers.BooleanField()
 
-    email = serializers.EmailField()
+    email = serializers.EmailField(read_only=True)
     username = serializers.CharField(max_length=150)
-    created_at = serializers.DateTimeField()
-    is_active = serializers.BooleanField()
+    created_at = serializers.DateTimeField(read_only=True)
+    is_active = serializers.BooleanField(read_only=True)
     is_superuser = serializers.BooleanField()
-    confirmed_at = serializers.DateTimeField(allow_null=True)
-    last_login = serializers.DateTimeField(allow_null=True)
+    confirmed_at = serializers.DateTimeField(allow_null=True, read_only=True)
+    last_login = serializers.DateTimeField(allow_null=True, read_only=True)
 
     is_anonymous = serializers.SerializerMethodField()
     is_authenticated = serializers.SerializerMethodField()
