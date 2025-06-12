@@ -1,0 +1,87 @@
+import json
+import types
+from unittest.mock import MagicMock
+
+import pytest
+from confluent_kafka import Consumer
+from django.contrib.auth import get_user_model
+from django.core.exceptions import ObjectDoesNotExist
+from django.urls import reverse
+from rest_framework.test import APIClient
+
+from core.kafka_utils import KafkaManager
+
+REQUEST_ID = "test-request-id"
+
+
+def api_client_request(client, url_name, http_method, data=None, url_kwargs=None):
+    if url_kwargs:
+        url = reverse(url_name, kwargs=url_kwargs)
+    else:
+        url = reverse(url_name)
+    method = getattr(client, http_method.lower())
+    return method(url, data=data, format="json")
+
+
+@pytest.fixture
+def api_client():
+    return APIClient()
+
+
+@pytest.fixture
+def mock_kafka_manager(mocker):
+    original_consume_messages = KafkaManager.consume_messages
+
+    class MockKafkaManager(KafkaManager):
+        send_message = MagicMock(return_value=REQUEST_ID)
+        _initialize = MagicMock()
+
+    mock_class = MagicMock(spec=KafkaManager)
+    instance = MockKafkaManager()
+    instance.consume_messages = types.MethodType(original_consume_messages, instance)
+    mock_class.return_value = instance
+
+    mocker.patch("todo.views.KafkaManager", mock_class)
+    mocker.patch("todo.serializers.KafkaManager", mock_class)
+    return mock_class
+
+
+@pytest.fixture
+def mock_kafka_consumer(mocker):
+    kafka_consumer_mock = MagicMock(spec=Consumer)
+    kafka_consumer_mock.commit = MagicMock()
+    mocker.patch("core.kafka_utils.KafkaManager.get_consumer", return_value=kafka_consumer_mock)
+    return kafka_consumer_mock
+
+
+@pytest.fixture
+def mock_kafka_consumer_message_content(mock_kafka_consumer):
+    mock_msg = MagicMock()
+    mock_msg.error.return_value = None
+    mock_msg.value.return_value.decode = message_content = MagicMock()
+    mock_kafka_consumer.poll.return_value = mock_msg
+    return message_content
+
+
+@pytest.fixture
+def setup_kafka_consumer_message(mock_kafka_consumer_message_content):
+    def _setup(payload):
+        mock_kafka_consumer_message_content.return_value = json.dumps(
+            payload | {"request_id": REQUEST_ID}
+        )
+
+    return _setup
+
+
+@pytest.fixture
+def mock_user_model_creation(mocker):
+    user_model_mock = MagicMock()
+    user_model_mock.objects = objects_mock = MagicMock()
+
+    def exception_throwing(*_args, **_kwargs):
+        raise ObjectDoesNotExist
+
+    objects_mock.get.side_effect = exception_throwing
+    objects_mock.create.side_effect = lambda **kwargs: get_user_model()(**kwargs)
+    mocker.patch("todo.message_handlers.get_user_model", return_value=user_model_mock)
+    return user_model_mock
