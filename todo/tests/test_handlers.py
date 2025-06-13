@@ -1,4 +1,5 @@
 import uuid
+from unittest.mock import patch
 
 from django.conf import settings
 from rest_framework import status
@@ -288,3 +289,43 @@ def test_password_reset_confirm_handler_success(
 
     response_data = response.json()
     assert response_data["detail"] == success_detail
+
+
+@patch("todo.views.ProjectViewSet.serializer_class.save")
+@patch("todo.models.Role.objects")
+@patch("todo.models.ProjectUser.objects")
+def test_project_create_handler_success(
+    project_user_mock,
+    role_objects_mock,
+    serializer_save_mock,
+    authenticated_api_client,
+    test_project,
+    test_role,
+    test_project_user,
+    user_mock,
+):
+    url_name = "project-list"
+    http_method = "post"
+
+    data = {
+        "name": test_project.name,
+        "description": test_project.description,
+    }
+
+    serializer_save_mock.return_value = test_project
+    role_objects_mock.get_or_create.return_value = (test_role, False)
+    project_user_mock.create.return_value = test_project_user
+
+    response = api_client_request(
+        authenticated_api_client,
+        url_name,
+        http_method,
+        data,
+    )
+
+    assert response.status_code == status.HTTP_201_CREATED
+    serializer_save_mock.assert_called_once_with(created_by=user_mock)
+    role_objects_mock.get_or_create.assert_called_once_with(name="admin")
+    project_user_mock.create.assert_called_once_with(
+        project=test_project, user=user_mock, role=test_role
+    )

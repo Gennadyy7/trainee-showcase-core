@@ -3,7 +3,6 @@ from typing import List, Type
 from django.conf import settings
 from django.contrib.auth import get_user_model
 from django.db.models import Q
-from django.db.transaction import atomic
 from django.utils import timezone
 from drf_spectacular.utils import extend_schema
 from rest_framework import filters, mixins, status, viewsets
@@ -86,7 +85,6 @@ class ProjectViewSet(viewsets.ModelViewSet):
             projectuser__user=user, projectuser__role__permissions__action=Permission.READ
         ).distinct()
 
-    @atomic
     def perform_create(self, serializer):
         """Create project and assign admin role to creator."""
         creator = self.request.user

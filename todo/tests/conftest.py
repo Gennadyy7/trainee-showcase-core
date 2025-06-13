@@ -10,6 +10,7 @@ from django.urls import reverse
 from rest_framework.test import APIClient
 
 from core.kafka_utils import KafkaManager
+from todo.models import Project, ProjectUser, Role, User
 
 REQUEST_ID = "test-request-id"
 
@@ -29,6 +30,25 @@ def api_client():
 
 
 @pytest.fixture
+def user_mock():
+    user_mock = User()
+    user_mock.is_superuser = None
+    return user_mock
+
+
+@pytest.fixture
+def token_mock():
+    token_mock = MagicMock()
+    return token_mock
+
+
+@pytest.fixture
+def authenticated_api_client(api_client, user_mock, token_mock):
+    api_client.force_authenticate(user_mock, token_mock)
+    return api_client
+
+
+@pytest.fixture
 def mock_kafka_manager(mocker):
     original_consume_messages = KafkaManager.consume_messages
 
@@ -43,6 +63,7 @@ def mock_kafka_manager(mocker):
 
     mocker.patch("todo.views.KafkaManager", mock_class)
     mocker.patch("todo.serializers.KafkaManager", mock_class)
+    mocker.patch("core.backends.KafkaManager", mock_class)
     return mock_class
 
 
@@ -85,3 +106,25 @@ def mock_user_model_creation(mocker):
     objects_mock.create.side_effect = lambda **kwargs: get_user_model()(**kwargs)
     mocker.patch("todo.message_handlers.get_user_model", return_value=user_model_mock)
     return user_model_mock
+
+
+@pytest.fixture
+def test_project():
+    return Project(
+        name="Test Project",
+        description="Test Description",
+    )
+
+
+@pytest.fixture
+def test_role():
+    return Role(name="Test Role")
+
+
+@pytest.fixture
+def test_project_user(test_project, user_mock, test_role):
+    return ProjectUser(
+        project=test_project,
+        user=user_mock,
+        role=test_role,
+    )
