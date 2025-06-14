@@ -1,5 +1,6 @@
 import json
 import types
+import uuid
 from unittest.mock import MagicMock
 
 import pytest
@@ -10,16 +11,24 @@ from django.urls import reverse
 from rest_framework.test import APIClient
 
 from core.kafka_utils import KafkaManager
-from todo.models import Project, ProjectUser, Role, User
+from todo.models import Project, ProjectUser, Role, Task, User
 
 REQUEST_ID = "test-request-id"
 
 
-def api_client_request(client, url_name, http_method, data=None, url_kwargs=None):
+def api_client_request(
+    client, url_name, http_method, data=None, url_kwargs=None, url_action_suffix=None
+):
     if url_kwargs:
-        url = reverse(url_name, kwargs=url_kwargs)
+        base_url = reverse(url_name, kwargs=url_kwargs)
     else:
-        url = reverse(url_name)
+        base_url = reverse(url_name)
+
+    if url_action_suffix:
+        url = f"{base_url.rstrip('/')}/{url_action_suffix.strip('/')}/"
+    else:
+        url = base_url
+
     method = getattr(client, http_method.lower())
     return method(url, data=data, format="json")
 
@@ -32,6 +41,7 @@ def api_client():
 @pytest.fixture
 def user_mock():
     user_mock = User()
+    user_mock.id = uuid.uuid4()
     user_mock.is_superuser = None
     return user_mock
 
@@ -110,10 +120,12 @@ def mock_user_model_creation(mocker):
 
 @pytest.fixture
 def test_project():
-    return Project(
+    project = Project(
         name="Test Project",
         description="Test Description",
     )
+    project.id = uuid.uuid4()
+    return project
 
 
 @pytest.fixture
@@ -128,3 +140,18 @@ def test_project_user(test_project, user_mock, test_role):
         user=user_mock,
         role=test_role,
     )
+
+
+@pytest.fixture
+def test_task(test_project):
+    task = Task(
+        title="Test Task",
+        description="Test Description",
+        project=test_project,
+    )
+    return task
+
+
+@pytest.fixture
+def mock_permission_project(test_project, mocker):
+    mocker.patch("todo.models.Project.objects.get", return_value=test_project)

@@ -1,9 +1,11 @@
 import uuid
-from unittest.mock import patch
+from unittest import mock
+from unittest.mock import MagicMock, patch
 
 from django.conf import settings
 from rest_framework import status
 
+from todo.models import Permission
 from todo.tests.conftest import api_client_request
 
 
@@ -329,3 +331,257 @@ def test_project_create_handler_success(
     project_user_mock.create.assert_called_once_with(
         project=test_project, user=user_mock, role=test_role
     )
+
+
+@patch("todo.views.ProjectViewSet.serializer_class")
+@patch("todo.views.ProjectViewSet.get_object")
+def test_project_update_handler_success(
+    get_object_mock,
+    serializer_class_mock,
+    authenticated_api_client,
+    test_project,
+    test_role,
+    test_project_user,
+    user_mock,
+):
+    url_name = "project-detail"
+    http_method = "put"
+    project_id = uuid.uuid4()
+    url_kwargs = {"pk": project_id}
+
+    get_object_mock.return_value = test_project
+
+    serializer_instance = serializer_class_mock.return_value
+    serializer_instance.save.return_value = test_project
+
+    data = {
+        "name": "Updated Project Name",
+        "description": "Updated Description",
+    }
+
+    serializer_instance.data = data | {
+        "id": str(project_id),
+        "created_by": str(user_mock.id),
+        "logo_url": None,
+    }
+
+    response = api_client_request(
+        authenticated_api_client,
+        url_name,
+        http_method,
+        data,
+        url_kwargs,
+    )
+
+    assert response.status_code == status.HTTP_200_OK
+
+    get_object_mock.assert_called_once()
+
+    serializer_class_mock.assert_called_once_with(
+        test_project,
+        data=data,
+        partial=False,
+        context=mock.ANY,
+    )
+    serializer_instance.is_valid.assert_called_once()
+    serializer_instance.save.assert_called_once()
+
+
+@patch("todo.models.Project.objects")
+@patch("todo.views.ProjectViewSet.serializer_class")
+def test_project_list_handler(
+    serializer_class_mock,
+    project_objects_mock,
+    authenticated_api_client,
+    user_mock,
+    test_project,
+):
+    url_name = "project-list"
+    http_method = "get"
+
+    project_queryset_mock = MagicMock()
+    project_queryset_mock.all.return_value = [test_project]
+    project_objects_mock.filter.return_value.distinct.return_value = [test_project]
+    project_objects_mock.all.return_value = [test_project]
+
+    serializer_instance = serializer_class_mock.return_value
+    serializer_instance.data = {
+        "id": test_project.id,
+        "name": test_project.name,
+        "description": test_project.description,
+        "created_by": str(user_mock.id),
+        "logo_url": None,
+    }
+
+    response = api_client_request(
+        authenticated_api_client,
+        url_name,
+        http_method,
+    )
+
+    assert response.status_code == status.HTTP_200_OK
+
+    project_objects_mock.filter.assert_called_once_with(
+        projectuser__user=user_mock, projectuser__role__permissions__action=Permission.READ
+    )
+    project_objects_mock.filter.return_value.distinct.assert_called_once()
+
+    response_data = response.json()
+    assert "next" in response_data
+    assert "previous" in response_data
+    assert "count" in response_data
+    assert response_data["results"]["id"] == str(test_project.id)
+    assert response_data["results"]["name"] == test_project.name
+
+
+@patch("todo.views.ProjectViewSet.get_object")
+@patch("todo.models.Project.save")
+def test_upload_logo_handler_success(
+    save_mock,
+    get_object_mock,
+    authenticated_api_client,
+    mock_kafka_manager,
+    setup_kafka_consumer_message,
+    test_project,
+):
+    url_name = "project-detail"
+    http_method = "post"
+    project_id = test_project.id
+    url_kwargs = {"pk": project_id}
+    url_action_suffix = "logo/upload"
+    content_type = "image/png"
+    upload_url = "https://s3.upload.url"
+    expires_at = "2023-01-01T00:00:00Z"
+    s3_key = f"project_logos/{project_id}/logo.png"
+
+    get_object_mock.return_value = test_project
+
+    setup_kafka_consumer_message(
+        {"upload_url": upload_url, "expires_at": expires_at, "s3_key": s3_key}
+    )
+
+    data = {"content_type": content_type}
+
+    response = api_client_request(
+        authenticated_api_client,
+        url_name,
+        http_method,
+        data,
+        url_kwargs,
+        url_action_suffix,
+    )
+
+    assert response.status_code == status.HTTP_200_OK
+    assert response.json() == {"upload_url": upload_url, "expires_at": expires_at}
+
+    kafka_instance = mock_kafka_manager.return_value
+    kafka_instance.send_message.assert_called_once_with(
+        settings.KAFKA_CORE_TO_FILE_TOPIC,
+        {
+            "event_type": "UPLOAD_URL_REQUEST",
+            "file_type": "project_logo",
+            "associated_id": str(project_id),
+            "content_type": content_type,
+        },
+    )
+
+    expected_public_url = f"{settings.S3_PUBLIC_URL}/{settings.S3_BUCKET_NAME}/{s3_key}"
+    assert test_project.logo_url == expected_public_url
+    save_mock.assert_called_once()
+
+
+@patch("todo.views.ProjectViewSet.get_object")
+@patch("todo.models.Project.save")
+def test_delete_logo_handler_success(
+    save_mock,
+    get_object_mock,
+    authenticated_api_client,
+    mock_kafka_manager,
+    setup_kafka_consumer_message,
+    test_project,
+):
+    url_name = "project-detail"
+    http_method = "delete"
+    project_id = test_project.id
+    url_kwargs = {"pk": project_id}
+    url_action_suffix = "logo/delete"
+    s3_key = "logo.png"
+    test_project.logo_url = (
+        f"{settings.S3_PUBLIC_URL}/{settings.S3_BUCKET_NAME}"
+        f"/{s3_key}project_logos/{project_id}/{s3_key}"
+    )
+
+    get_object_mock.return_value = test_project
+
+    setup_kafka_consumer_message({"status": "success"})
+
+    response = api_client_request(
+        authenticated_api_client,
+        url_name,
+        http_method,
+        url_kwargs=url_kwargs,
+        url_action_suffix=url_action_suffix,
+    )
+
+    assert response.status_code == status.HTTP_204_NO_CONTENT
+    assert test_project.logo_url is None
+
+    kafka_instance = mock_kafka_manager.return_value
+    kafka_instance.send_message.assert_called_once_with(
+        settings.KAFKA_CORE_TO_FILE_TOPIC,
+        {
+            "event_type": "DELETE_FILE_REQUEST",
+            "file_type": "project_logo",
+            "associated_id": str(project_id),
+            "s3_key": s3_key,
+        },
+    )
+    save_mock.assert_called_once()
+
+
+@patch("todo.models.ProjectUser.objects")
+@patch("todo.views.TaskViewSet.serializer_class")
+def test_task_create_handler_success(
+    serializer_class_mock,
+    project_user_objects_mock,
+    authenticated_api_client,
+    user_mock,
+    test_project,
+    test_task,
+    mock_permission_project,
+):
+    url_name = "task-list"
+    http_method = "post"
+
+    serializer_instance = serializer_class_mock.return_value
+    serializer_instance.data = {
+        "id": test_task.id,
+        "title": test_task.title,
+        "description": test_task.description,
+    }
+
+    data = {
+        "title": test_task.title,
+        "description": test_task.description,
+        "project": test_project.id,
+        "performers": [str(user_mock.id)],
+        "deadline": "2023-12-31 23:59",
+    }
+
+    response = api_client_request(
+        authenticated_api_client,
+        url_name,
+        http_method,
+        data,
+    )
+
+    assert response.status_code == status.HTTP_201_CREATED
+
+    serializer_instance.save.assert_called_once_with(
+        created_by=user_mock,
+    )
+
+    response_data = response.json()
+    assert response_data["id"] == str(test_task.id)
+    assert response_data["title"] == test_task.title
+    assert response_data["description"] == test_task.description
