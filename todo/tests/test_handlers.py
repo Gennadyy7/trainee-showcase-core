@@ -585,3 +585,274 @@ def test_task_create_handler_success(
     assert response_data["id"] == str(test_task.id)
     assert response_data["title"] == test_task.title
     assert response_data["description"] == test_task.description
+
+
+@patch("todo.views.TaskViewSet.get_queryset")
+@patch("todo.views.TaskViewSet.serializer_class")
+def test_task_list_handler(
+    serializer_class_mock,
+    get_queryset_mock,
+    authenticated_api_client,
+    user_mock,
+    test_project,
+    test_task,
+    mock_permission_project,
+):
+    url_name = "task-list"
+    http_method = "get"
+
+    queryset_mock = MagicMock()
+    queryset_mock.all.return_value = [test_task]
+
+    qs_mock = MagicMock()
+    qs_mock.count.return_value = 1
+    qs_mock.__iter__.return_value = iter([test_task])
+
+    get_queryset_mock.return_value = qs_mock
+
+    serializer_instance = serializer_class_mock.return_value
+    serializer_instance.data = {
+        "id": str(test_task.id),
+        "title": test_task.title,
+        "description": test_task.description,
+        "status": test_task.status,
+        "priority": test_task.priority,
+        "project": str(test_project.id),
+    }
+
+    response = api_client_request(
+        authenticated_api_client,
+        url_name,
+        http_method,
+    )
+
+    assert response.status_code == status.HTTP_200_OK
+
+    get_queryset_mock.assert_called_once()
+
+    response_data = response.json()
+    assert "count" in response_data
+    assert "next" in response_data
+    assert "previous" in response_data
+    assert "results" in response_data
+
+    task_data = response_data["results"]
+    assert task_data["id"] == str(test_task.id)
+    assert task_data["title"] == test_task.title
+    assert task_data["description"] == test_task.description
+
+
+@patch("todo.views.TaskViewSet.get_object")
+@patch("todo.models.Role.permissions")
+@patch("todo.views.hasattr")
+@patch("todo.models.Attachment.objects")
+def test_upload_attachment_handler_success(
+    attachment_objects,
+    hasattr_mock,
+    role_permissions_mock,
+    get_object_mock,
+    authenticated_api_client,
+    mock_kafka_manager,
+    setup_kafka_consumer_message,
+    test_task,
+    mock_permission_task,
+    mock_permission_project,
+    mock_permission_project_user,
+):
+    url_name = "task-detail"
+    http_method = "post"
+    task_id = test_task.id
+    url_kwargs = {"pk": task_id}
+    url_action_suffix = "attachment/upload"
+    content_type = "application/pdf"
+    upload_url = "https://s3.upload.url"
+    expires_at = "2023-01-01T00:00:00Z"
+    s3_key = f"task_attachments/{task_id}/document.pdf"
+
+    get_object_mock.return_value = test_task
+
+    role_permissions_mock.filter.return_value = MagicMock()
+    hasattr_mock.return_value = False
+    attachment_objects.create = MagicMock()
+
+    setup_kafka_consumer_message(
+        {"upload_url": upload_url, "expires_at": expires_at, "s3_key": s3_key}
+    )
+
+    data = {"content_type": content_type}
+
+    response = api_client_request(
+        authenticated_api_client,
+        url_name,
+        http_method,
+        data,
+        url_kwargs,
+        url_action_suffix,
+    )
+
+    assert response.status_code == status.HTTP_200_OK
+    assert response.json() == {"upload_url": upload_url, "expires_at": expires_at}
+
+    kafka_instance = mock_kafka_manager.return_value
+    kafka_instance.send_message.assert_called_once_with(
+        settings.KAFKA_CORE_TO_FILE_TOPIC,
+        {
+            "event_type": "UPLOAD_URL_REQUEST",
+            "file_type": "task_attachment",
+            "associated_id": str(task_id),
+            "content_type": content_type,
+        },
+    )
+
+    expected_public_url = f"{settings.S3_PUBLIC_URL}/{settings.S3_BUCKET_NAME}/{s3_key}"
+    attachment_objects.create.assert_called_once_with(
+        task=test_task,
+        file_url=expected_public_url,
+    )
+
+
+@patch("todo.views.TaskViewSet.get_object")
+@patch("todo.views.hasattr")
+@patch("todo.models.Task.attachment")
+def test_delete_attachment_handler_success(
+    task_attachment,
+    hasattr_mock,
+    get_object_mock,
+    authenticated_api_client,
+    mock_kafka_manager,
+    setup_kafka_consumer_message,
+    test_task,
+):
+    url_name = "task-detail"
+    http_method = "delete"
+    task_id = test_task.id
+    url_kwargs = {"pk": task_id}
+    url_action_suffix = "attachment/delete"
+    s3_key = "document.pdf"
+    public_url = f"{settings.S3_PUBLIC_URL}/{settings.S3_BUCKET_NAME}/{s3_key}"
+
+    task_attachment.file_url = public_url
+    get_object_mock.return_value = test_task
+    hasattr_mock.return_value = True
+
+    setup_kafka_consumer_message({"status": "success"})
+
+    response = api_client_request(
+        authenticated_api_client,
+        url_name,
+        http_method,
+        url_kwargs=url_kwargs,
+        url_action_suffix=url_action_suffix,
+    )
+
+    assert response.status_code == status.HTTP_204_NO_CONTENT
+
+    kafka_instance = mock_kafka_manager.return_value
+    kafka_instance.send_message.assert_called_once_with(
+        settings.KAFKA_CORE_TO_FILE_TOPIC,
+        {
+            "event_type": "DELETE_FILE_REQUEST",
+            "file_type": "task_attachment",
+            "associated_id": str(task_id),
+            "s3_key": s3_key,
+        },
+    )
+
+
+@patch("todo.views.RoleViewSet.get_object")
+@patch("todo.views.RoleViewSet.serializer_class")
+def test_role_update_handler_success(
+    serializer_class_mock,
+    get_object_mock,
+    authenticated_api_client,
+    test_role,
+    user_mock,
+):
+    url_name = "role-detail"
+    http_method = "put"
+    role_id = uuid.uuid4()
+    permission1_id, permission2_id = uuid.uuid4(), uuid.uuid4()
+    url_kwargs = {"pk": role_id}
+
+    test_role.id = role_id
+    get_object_mock.return_value = test_role
+
+    user_mock.is_superuser = True
+
+    serializer_instance = serializer_class_mock.return_value
+
+    data = {
+        "name": "Updated Role",
+        "permissions": [permission1_id, permission2_id],
+    }
+
+    serializer_instance.data = {
+        "id": str(test_role.id),
+        "name": data["name"],
+        "permissions": data["permissions"],
+    }
+
+    response = api_client_request(
+        authenticated_api_client,
+        url_name,
+        http_method,
+        data,
+        url_kwargs=url_kwargs,
+    )
+
+    assert response.status_code == status.HTTP_200_OK
+    get_object_mock.assert_called_once()
+
+    response_data = response.json()
+    assert response_data["name"] == "Updated Role"
+    assert set(response_data["permissions"]) == {str(permission1_id), str(permission2_id)}
+
+
+@patch("todo.models.Role.permissions")
+@patch("todo.views.InvitationViewSet.serializer_class")
+def test_invitation_create_handler_success(
+    serializer_class_mock,
+    role_permissions_mock,
+    authenticated_api_client,
+    user_mock,
+    test_project,
+    test_role,
+    test_invitation,
+    mock_permission_project,
+    mock_permission_project_user,
+):
+    url_name = "invitation-list"
+    http_method = "post"
+
+    test_role.id = uuid.uuid4()
+    test_invitation.id = uuid.uuid4()
+
+    serializer_instance = serializer_class_mock.return_value
+
+    data = {
+        "invited_user": user_mock.id,
+        "project": test_project.id,
+        "role": test_role.id,
+    }
+
+    serializer_instance.data = {
+        "id": str(test_invitation.id),
+        "invited_user": data["invited_user"],
+        "project": data["project"],
+        "role": data["role"],
+    }
+
+    response = api_client_request(
+        authenticated_api_client,
+        url_name,
+        http_method,
+        data,
+    )
+
+    assert response.status_code == status.HTTP_201_CREATED
+
+    response_data = response.json()
+    assert response_data["id"] == str(test_invitation.id)
+    assert "project" in response_data
+    assert "role" in response_data
+    assert response_data["invited_user"] == str(user_mock.id)

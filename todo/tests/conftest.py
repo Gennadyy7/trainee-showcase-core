@@ -11,7 +11,7 @@ from django.urls import reverse
 from rest_framework.test import APIClient
 
 from core.kafka_utils import KafkaManager
-from todo.models import Project, ProjectUser, Role, Task, User
+from todo.models import Invitation, Project, ProjectUser, Role, Task, User
 
 REQUEST_ID = "test-request-id"
 
@@ -130,7 +130,8 @@ def test_project():
 
 @pytest.fixture
 def test_role():
-    return Role(name="Test Role")
+    role = Role(name="Test Role")
+    return role
 
 
 @pytest.fixture
@@ -153,5 +154,21 @@ def test_task(test_project):
 
 
 @pytest.fixture
+def test_invitation(test_project, test_role, user_mock):
+    invitation = Invitation(project=test_project, role=test_role, invited_user=user_mock)
+    return invitation
+
+
+@pytest.fixture
 def mock_permission_project(test_project, mocker):
     mocker.patch("todo.models.Project.objects.get", return_value=test_project)
+
+
+@pytest.fixture
+def mock_permission_task(test_task, mocker):
+    mocker.patch("todo.models.Task.objects.get", return_value=test_task)
+
+
+@pytest.fixture
+def mock_permission_project_user(test_project_user, mocker):
+    mocker.patch("todo.models.ProjectUser.objects.get", return_value=test_project_user)
