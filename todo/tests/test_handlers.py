@@ -1,8 +1,10 @@
 import uuid
+from datetime import timedelta
 from unittest import mock
 from unittest.mock import MagicMock, patch
 
 from django.conf import settings
+from django.utils import timezone
 from rest_framework import status
 
 from todo.models import Permission
@@ -856,3 +858,48 @@ def test_invitation_create_handler_success(
     assert "project" in response_data
     assert "role" in response_data
     assert response_data["invited_user"] == str(user_mock.id)
+
+
+@patch("todo.views.InvitationViewSet.filter_queryset")
+@patch("rest_framework.generics.get_object_or_404")
+@patch("todo.models.ProjectUser.objects")
+def test_invitation_accept_handler_success(
+    project_user_objects_mock,
+    get_object_or_404_mock,
+    invitation_filter_queryset,
+    authenticated_api_client,
+    test_invitation,
+    user_mock,
+):
+    url_name = "invitation-detail"
+    http_method = "post"
+    invitation_id = uuid.uuid4()
+    test_invitation.id = invitation_id
+    url_kwargs = {"pk": invitation_id}
+    url_action_suffix = "accept"
+
+    invitation_filter_queryset.return_value = [test_invitation]
+    test_invitation.invited_user = user_mock
+    test_invitation.expires_at = timezone.now() + timedelta(days=1)
+    test_invitation.save = MagicMock()
+    get_object_or_404_mock.return_value = test_invitation
+    project_user_objects_mock.create = MagicMock()
+
+    response = api_client_request(
+        authenticated_api_client,
+        url_name,
+        http_method,
+        url_kwargs=url_kwargs,
+        url_action_suffix=url_action_suffix,
+    )
+
+    assert response.status_code == status.HTTP_200_OK
+    assert response.data == {"status": "Invitation accepted"}
+
+    get_object_or_404_mock.assert_called_once()
+
+    project_user_objects_mock.create.assert_called_once_with(
+        user=test_invitation.invited_user,
+        project=test_invitation.project,
+        role=test_invitation.role,
+    )

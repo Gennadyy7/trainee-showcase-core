@@ -802,7 +802,7 @@ class InvitationViewSet(
         return Invitation.objects.filter(Q(invited_by=user) | Q(invited_user=user))
 
     @action(detail=True, methods=["post"], permission_classes=[IsInvitedUser])
-    def accept(self, request):  # pylint: disable=W0613
+    def accept(self, request, *args, **kwargs):  # pylint: disable=W0613
         """
         Accepts the invitation if it is valid and not expired.
         """
