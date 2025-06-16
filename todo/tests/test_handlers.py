@@ -903,3 +903,127 @@ def test_invitation_accept_handler_success(
         project=test_invitation.project,
         role=test_invitation.role,
     )
+
+
+@patch("todo.views.UserRegistrationSerializer")
+def test_user_list_success(
+    user_registration_serializer_mock,
+    authenticated_api_client,
+    mock_kafka_manager,
+    setup_kafka_consumer_message,
+    user_mock,
+):
+    url_name = "user-list"
+    http_method = "get"
+
+    user_mock.is_superuser = False
+
+    user_data_kafka = {
+        "id": str(user_mock.id),
+        "email": "test@example.com",
+        "username": "testuser",
+        "created_at": "2023-01-01T00:00:00Z",
+        "is_active": True,
+        "is_superuser": user_mock.is_superuser,
+        "confirmed_at": None,
+        "last_login": None,
+    }
+    user_data_db = {
+        "id": str(user_mock.id),
+        "avatar_url": None,
+        "is_staff": user_mock.is_staff,
+    }
+
+    kafka_users_data = [user_data_kafka]
+    db_users_data = [user_data_db]
+
+    serializer_instance = user_registration_serializer_mock.return_value
+    serializer_instance.data = db_users_data
+
+    setup_kafka_consumer_message(
+        {
+            "users": kafka_users_data,
+            "page": 1,
+            "size": 10,
+            "total": 1,
+        }
+    )
+
+    response = api_client_request(
+        authenticated_api_client,
+        url_name,
+        http_method,
+    )
+
+    assert response.status_code == status.HTTP_200_OK
+
+    kafka_instance = mock_kafka_manager.return_value
+    kafka_instance.send_message.assert_called_once()
+
+    call_args = kafka_instance.send_message.call_args
+    assert call_args[0][0] == settings.KAFKA_CORE_TO_AUTH_TOPIC
+    message = call_args[0][1]
+    assert message["event_type"] == "GET_USERS_REQUEST"
+
+    response_data = response.json()
+    assert "users" in response_data
+    assert "page" in response_data
+
+
+@patch("todo.views.UserViewSet.get_object")
+@patch("todo.serializers.UserUpdateSerializer.save")
+@patch("todo.models.User.objects.get")
+def test_user_update_success(
+    user_objects_get,
+    user_update_serializer_save,
+    get_object_mock,
+    authenticated_api_client,
+    mock_kafka_manager,
+    user_mock,
+    setup_kafka_consumer_message,
+):
+    url_name = "user-detail"
+    http_method = "put"
+    user_id = str(user_mock.id)
+    url_kwargs = {"pk": user_id}
+    user_mock.is_superuser = False
+
+    get_object_mock.return_value = user_mock
+    user_objects_get.return_value = user_mock
+
+    data = {
+        "username": "Updated Username",
+    }
+
+    user_data_kafka = {
+        "id": str(user_mock.id),
+        "email": "test@example.com",
+        "username": data["username"],
+        "created_at": "2023-01-01T00:00:00Z",
+        "is_active": True,
+        "is_superuser": user_mock.is_superuser,
+        "confirmed_at": None,
+        "last_login": None,
+    }
+
+    setup_kafka_consumer_message(user_data_kafka)
+
+    response = api_client_request(
+        authenticated_api_client,
+        url_name,
+        http_method,
+        data,
+        url_kwargs=url_kwargs,
+    )
+
+    assert response.status_code == status.HTTP_200_OK
+
+    kafka_instance = mock_kafka_manager.return_value
+    kafka_instance.send_message.assert_called_once()
+
+    call_args = kafka_instance.send_message.call_args
+    assert call_args[0][0] == settings.KAFKA_CORE_TO_AUTH_TOPIC
+    message = call_args[0][1]
+    assert message["event_type"] == "UPDATE_USER_REQUEST"
+    assert message["user_id"] == user_id
+    assert message["username"] == data["username"]
