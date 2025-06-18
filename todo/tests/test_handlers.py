@@ -1,3 +1,4 @@
+# pylint: disable=missing-function-docstring
 import uuid
 from datetime import timedelta
 from unittest import mock
@@ -342,8 +343,8 @@ def test_project_update_handler_success(
     serializer_class_mock,
     authenticated_api_client,
     test_project,
-    test_role,
-    test_project_user,
+    test_role,  # pylint: disable=unused-argument
+    test_project_user,  # pylint: disable=unused-argument
     user_mock,
 ):
     url_name = "project-detail"
@@ -545,12 +546,12 @@ def test_delete_logo_handler_success(
 @patch("todo.views.TaskViewSet.serializer_class")
 def test_task_create_handler_success(
     serializer_class_mock,
-    project_user_objects_mock,
+    project_user_objects_mock,  # pylint: disable=unused-argument
     authenticated_api_client,
     user_mock,
     test_project,
     test_task,
-    mock_permission_project,
+    mock_permission_project,  # pylint: disable=unused-argument
 ):
     url_name = "task-list"
     http_method = "post"
@@ -595,10 +596,10 @@ def test_task_list_handler(
     serializer_class_mock,
     get_queryset_mock,
     authenticated_api_client,
-    user_mock,
+    user_mock,  # pylint: disable=unused-argument
     test_project,
     test_task,
-    mock_permission_project,
+    mock_permission_project,  # pylint: disable=unused-argument
 ):
     url_name = "task-list"
     http_method = "get"
@@ -657,9 +658,9 @@ def test_upload_attachment_handler_success(
     mock_kafka_manager,
     setup_kafka_consumer_message,
     test_task,
-    mock_permission_task,
-    mock_permission_project,
-    mock_permission_project_user,
+    mock_permission_task,  # pylint: disable=unused-argument
+    mock_permission_project,  # pylint: disable=unused-argument
+    mock_permission_project_user,  # pylint: disable=unused-argument
 ):
     url_name = "task-detail"
     http_method = "post"
@@ -814,14 +815,14 @@ def test_role_update_handler_success(
 @patch("todo.views.InvitationViewSet.serializer_class")
 def test_invitation_create_handler_success(
     serializer_class_mock,
-    role_permissions_mock,
+    role_permissions_mock,  # pylint: disable=unused-argument
     authenticated_api_client,
     user_mock,
     test_project,
     test_role,
     test_invitation,
-    mock_permission_project,
-    mock_permission_project_user,
+    mock_permission_project,  # pylint: disable=unused-argument
+    mock_permission_project_user,  # pylint: disable=unused-argument
 ):
     url_name = "invitation-list"
     http_method = "post"
@@ -975,7 +976,7 @@ def test_user_list_success(
 @patch("todo.models.User.objects.get")
 def test_user_update_success(
     user_objects_get,
-    user_update_serializer_save,
+    user_update_serializer_save,  # pylint: disable=unused-argument
     get_object_mock,
     authenticated_api_client,
     mock_kafka_manager,
@@ -1027,3 +1028,188 @@ def test_user_update_success(
     assert message["event_type"] == "UPDATE_USER_REQUEST"
     assert message["user_id"] == user_id
     assert message["username"] == data["username"]
+
+
+@patch("todo.views.UserViewSet.get_object")
+def test_user_destroy_success(
+    get_object_mock,
+    authenticated_api_client,
+    mock_kafka_manager,
+    user_mock,
+    setup_kafka_consumer_message,
+):
+    url_name = "user-detail"
+    http_method = "delete"
+    user_id = str(user_mock.id)
+    url_kwargs = {"pk": user_id}
+
+    get_object_mock.return_value = user_mock
+
+    setup_kafka_consumer_message({"status": "success"})
+
+    user_mock.delete = MagicMock()
+
+    response = api_client_request(
+        authenticated_api_client,
+        url_name,
+        http_method,
+        url_kwargs=url_kwargs,
+    )
+
+    assert response.status_code == status.HTTP_204_NO_CONTENT
+
+    kafka_instance = mock_kafka_manager.return_value
+    kafka_instance.send_message.assert_called_once()
+
+    call_args = kafka_instance.send_message.call_args
+    assert call_args[0][0] == settings.KAFKA_CORE_TO_AUTH_TOPIC
+    message = call_args[0][1]
+    assert message["event_type"] == "DELETE_USER_REQUEST"
+    assert message["user_id"] == user_id
+
+    user_mock.delete.assert_called_once()
+
+
+def test_upload_avatar_success(
+    authenticated_api_client,
+    mock_kafka_manager,
+    setup_kafka_consumer_message,
+    user_mock,
+):
+    url_name = "user-list"
+    http_method = "post"
+    content_type = "image/png"
+    upload_url = "https://s3.upload.example.com/avatar"
+    expires_at = "2023-01-01T00:00:00Z"
+    s3_key = "user123.png"
+    url_action_suffix = "me/avatar/upload"
+
+    kafka_response = {
+        "upload_url": upload_url,
+        "expires_at": expires_at,
+        "s3_key": s3_key,
+    }
+    setup_kafka_consumer_message(kafka_response)
+
+    user_mock.avatar_url = None
+    user_mock.save = MagicMock()
+
+    data = {"content_type": content_type}
+
+    response = api_client_request(
+        authenticated_api_client,
+        url_name,
+        http_method,
+        data=data,
+        url_action_suffix=url_action_suffix,
+    )
+
+    assert response.status_code == status.HTTP_200_OK
+    assert response.json() == {
+        "upload_url": upload_url,
+        "expires_at": expires_at,
+    }
+
+    kafka_instance = mock_kafka_manager.return_value
+    kafka_instance.send_message.assert_called_once()
+
+    call_args = kafka_instance.send_message.call_args
+    assert call_args[0][0] == settings.KAFKA_CORE_TO_FILE_TOPIC
+    message = call_args[0][1]
+    assert message["event_type"] == "UPLOAD_URL_REQUEST"
+    assert message["file_type"] == "avatar"
+    assert message["associated_id"] == str(user_mock.id)
+    assert message["content_type"] == content_type
+
+    expected_avatar_url = f"{settings.S3_PUBLIC_URL}/{settings.S3_BUCKET_NAME}/{s3_key}"
+    user_mock.save.assert_called_once()
+    assert user_mock.avatar_url == expected_avatar_url
+
+
+def test_delete_avatar_success(
+    authenticated_api_client,
+    mock_kafka_manager,
+    setup_kafka_consumer_message,
+    user_mock,
+):
+    url_name = "user-list"
+    http_method = "delete"
+    url_action_suffix = "me/avatar/delete"
+    s3_key = "user123.png"
+    avatar_url = f"{settings.S3_PUBLIC_URL}/{settings.S3_BUCKET_NAME}/{s3_key}"
+
+    user_mock.avatar_url = avatar_url
+    user_mock.save = MagicMock()
+
+    setup_kafka_consumer_message({"status": "success"})
+
+    response = api_client_request(
+        authenticated_api_client,
+        url_name,
+        http_method,
+        url_action_suffix=url_action_suffix,
+    )
+
+    assert response.status_code == status.HTTP_204_NO_CONTENT
+
+    kafka_instance = mock_kafka_manager.return_value
+    kafka_instance.send_message.assert_called_once()
+
+    call_args = kafka_instance.send_message.call_args
+    assert call_args[0][0] == settings.KAFKA_CORE_TO_FILE_TOPIC
+    message = call_args[0][1]
+    assert message["event_type"] == "DELETE_FILE_REQUEST"
+    assert message["file_type"] == "avatar"
+    assert message["associated_id"] == str(user_mock.id)
+    assert message["s3_key"] == s3_key
+
+    user_mock.save.assert_called_once_with(update_fields=["avatar_url"])
+    assert user_mock.avatar_url is None
+
+
+@patch("django.db.models.query.QuerySet.values_list")
+def test_get_user_project_stats_success(
+    values_list_mock,
+    authenticated_api_client,
+    mock_kafka_manager,
+    setup_kafka_consumer_message,
+    user_mock,
+    test_project,
+):
+    url_name = "user-list"
+    http_method = "get"
+    url_action_suffix = "me/stats"
+    project_id = test_project.id
+
+    values_list_mock.return_value = [project_id]
+
+    kafka_response = {
+        "user_id": str(user_mock.id),
+        "project_count": 3,
+        "weekly_completed": 5,
+        "avg_completion_time": 12.5,
+        "projects": [{"project_id": str(project_id), "completed_tasks": 10, "pending_tasks": 2}],
+    }
+    setup_kafka_consumer_message(kafka_response)
+
+    response = api_client_request(
+        authenticated_api_client,
+        url_name,
+        http_method,
+        url_action_suffix=url_action_suffix,
+    )
+
+    assert response.status_code == status.HTTP_200_OK
+    assert response.json() == kafka_response
+
+    kafka_instance = mock_kafka_manager.return_value
+    kafka_instance.send_message.assert_called_once()
+
+    call_args = kafka_instance.send_message.call_args
+    assert call_args[0][0] == settings.KAFKA_CORE_TO_ANALYTICS_TOPIC
+    message = call_args[0][1]
+    assert message["event_type"] == "REQUEST_USER_PROJECT_STATS"
+    assert message["user_id"] == str(user_mock.id)
+    assert message["project_ids"] == [str(project_id)]
+
+    values_list_mock.assert_called_once_with("id", flat=True)
