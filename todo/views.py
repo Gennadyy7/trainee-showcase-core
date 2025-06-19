@@ -1,3 +1,105 @@
-# from django.shortcuts import render
+from django.contrib.auth import get_user_model
+from django.db.transaction import atomic
+from rest_framework import filters, mixins, viewsets
+from rest_framework.permissions import IsAuthenticated
+from rest_framework.viewsets import GenericViewSet
 
-# Create your views here.
+from todo.filters import TaskFilterBackend
+from todo.models import Permission, Project, ProjectUser, Role, Task
+from todo.pagination import StandardPagination
+from todo.permissions import (
+    IsSafeOrSuperUser,
+    ProjectPermission,
+    ProjectUserPermission,
+    TaskPermission,
+    UserPermission,
+)
+from todo.serializers import (
+    PermissionSerializer,
+    ProjectSerializer,
+    ProjectUserSerializer,
+    RoleSerializer,
+    TaskSerializer,
+    UserSerializer,
+)
+
+
+class ProjectViewSet(viewsets.ModelViewSet):
+    queryset = Project.objects.all()
+    serializer_class = ProjectSerializer
+    pagination_class = StandardPagination
+    permission_classes = [ProjectPermission]
+
+    def get_queryset(self):
+        """Return queryset filtered by user's project access permissions."""
+        user = self.request.user
+        if user.is_superuser:
+            return Project.objects.all()
+        return Project.objects.filter(
+            projectuser__user=user, projectuser__role__permissions__action=Permission.READ
+        ).distinct()
+
+    @atomic
+    def perform_create(self, serializer):
+        """Create project and assign admin role to creator."""
+        project = serializer.save()
+        creator = self.request.user
+        admin_role, created = Role.objects.get_or_create(name="admin")
+        if created:
+            all_permissions = Permission.objects.all()
+            admin_role.permissions.set(all_permissions)
+
+        ProjectUser.objects.create(
+            project=project,
+            user=creator,
+            role=admin_role,
+            created_by=creator,
+        )
+
+
+class TaskViewSet(viewsets.ModelViewSet):
+    queryset = Task.objects.all()
+    serializer_class = TaskSerializer
+    pagination_class = StandardPagination
+    filter_backends = [TaskFilterBackend, filters.OrderingFilter]
+    ordering_fields = ["created_at", "title"]
+    permission_classes = [TaskPermission]
+
+    def get_queryset(self):
+        """Return tasks from projects user has access to."""
+        user = self.request.user
+        if user.is_superuser:
+            return Task.objects.all()
+        user_projects = Project.objects.filter(
+            projectuser__user=user,
+            projectuser__role__permissions__action=Permission.READ,
+        ).distinct()
+        return Task.objects.filter(project__in=user_projects).distinct()
+
+    def perform_create(self, serializer):
+        """Automatically set current user as task creator."""
+        serializer.save(created_by=self.request.user)
+
+
+class RoleViewSet(viewsets.ModelViewSet):
+    queryset = Role.objects.all()
+    serializer_class = RoleSerializer
+    permission_classes = [IsSafeOrSuperUser]
+
+
+class PermissionViewSet(mixins.RetrieveModelMixin, mixins.ListModelMixin, GenericViewSet):
+    queryset = Permission.objects.all()
+    serializer_class = PermissionSerializer
+    permission_classes = [IsAuthenticated]
+
+
+class ProjectUserViewSet(viewsets.ModelViewSet):
+    queryset = ProjectUser.objects.all()
+    serializer_class = ProjectUserSerializer
+    permission_classes = [ProjectUserPermission]
+
+
+class UserViewSet(viewsets.ModelViewSet):
+    queryset = get_user_model().objects.all()
+    serializer_class = UserSerializer
+    permission_classes = [UserPermission]

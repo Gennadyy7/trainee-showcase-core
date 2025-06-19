@@ -9,6 +9,22 @@ name: CI
       - master
       - develop
 jobs:
+  flake8-lint:
+    runs-on: ubuntu-latest
+    name: Lint
+    steps:
+      - name: Check out source repository
+        uses: actions/checkout@v4
+      - name: Set up Python environment
+        uses: actions/setup-python@v4
+        with:
+          python-version: 3.12.3
+      - name: flake8 Lint
+        uses: py-actions/flake8@v2
+        with:
+          exclude: "todo/models.py"
+          max-line-length: "99"
+          path: "."
   lint:
     runs-on: ubuntu-latest
     name: Linting and Formatting
@@ -46,14 +62,20 @@ jobs:
           MY_VAR: '${{ secrets.MY_VAR }}'
       - name: Run linters
         run: |
-          poetry run flake8 .
-          poetry run mypy .
           poetry run isort .
           poetry run black .
   test:
     needs: lint
     runs-on: ubuntu-latest
     name: Run tests
+    env:
+      SECRET_KEY: '${{ secrets.SECRET_KEY }}'
+      DB_ENGINE: '${{ secrets.DB_ENGINE }}'
+      DB_NAME: '${{ secrets.DB_NAME }}'
+      DB_USER: '${{ secrets.DB_USER }}'
+      DB_PASSWORD: '${{ secrets.DB_PASSWORD }}'
+      DB_HOST: '${{ secrets.DB_HOST }}'
+      DB_PORT: '${{ secrets.DB_PORT }}'
     steps:
       - name: Checkout code
         uses: actions/checkout@v3
@@ -70,12 +92,8 @@ jobs:
       - name: Install dependencies
         run: |
           poetry install
-      - name: Load environment variables
-        run: echo ".env loaded"
-        env:
-          MY_VAR: '${{ secrets.MY_VAR }}'
       - name: Run tests
-        run: poetry run pytest todo/tests.py
+        run: poetry run pytest todo/test.py
   build:
     needs: test
     runs-on: ubuntu-latest

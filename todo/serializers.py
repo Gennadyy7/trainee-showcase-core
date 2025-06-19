@@ -1,0 +1,80 @@
+from django.contrib.auth import get_user_model
+from rest_framework import serializers
+
+from todo.models import Permission, Project, ProjectUser, Role, Task
+
+
+class ProjectSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = Project
+        fields = "__all__"
+        read_only_fields = ["created_by"]
+
+
+class TaskSerializer(serializers.ModelSerializer):
+    deadline = serializers.DateTimeField(
+        format="%Y-%m-%d %H:%M", input_formats=["%Y-%m-%d %H:%M"], required=False, allow_null=True
+    )
+    performers = serializers.PrimaryKeyRelatedField(
+        queryset=get_user_model().objects.all(), many=True, required=False
+    )
+    subscribers = serializers.PrimaryKeyRelatedField(
+        queryset=get_user_model().objects.all(), many=True, required=False
+    )
+
+    class Meta:
+        model = Task
+        fields = "__all__"
+        read_only_fields = ["created_by"]
+
+
+class PermissionSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = Permission
+        fields = ["id", "action", "target_model", "field_name"]
+
+
+class RoleSerializer(serializers.ModelSerializer):
+    permissions = serializers.PrimaryKeyRelatedField(queryset=Permission.objects.all(), many=True)
+
+    class Meta:
+        model = Role
+        fields = ["id", "name", "permissions"]
+
+    def update(self, instance, validated_data):
+        """Update role instance with new name and permissions."""
+        permission_ids = validated_data.get("permissions")
+        instance.name = validated_data.get("name", instance.name)
+
+        if permission_ids:
+            permission_objects = Permission.objects.filter(id__in=permission_ids)
+            instance.permissions.set(permission_objects)
+
+        instance.save()
+        return instance
+
+
+class ProjectUserSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = ProjectUser
+        fields = ["id", "user", "role", "project", "joined_at"]
+
+
+class UserSerializer(serializers.ModelSerializer):
+    password = serializers.CharField(write_only=True)
+
+    class Meta:
+        model = get_user_model()
+        fields = [
+            "id",
+            "password",
+            "is_superuser",
+            "first_name",
+            "last_name",
+            "is_staff",
+            "email",
+            "username",
+            "date_joined",
+            "updated_at",
+            "avatar_url",
+        ]
