@@ -8,6 +8,7 @@ name: CI
     branches:
       - master
       - develop
+
 jobs:
   flake8-lint:
     runs-on: ubuntu-latest
@@ -25,6 +26,7 @@ jobs:
           exclude: "todo/models.py"
           max-line-length: "99"
           path: "."
+
   lint:
     runs-on: ubuntu-latest
     name: Linting and Formatting
@@ -50,35 +52,71 @@ jobs:
         with:
           path: .cache/pre-commit
           key: >-
-            ${{ runner.os }}-pre-commit-${{ hashFiles('.pre-commit-config.yaml')
-            }}
+            ${{ runner.os }}-pre-commit-${{ hashFiles('.pre-commit-config.yaml') }}
       - name: Install pre-commit hooks
         run: |
           pip install pre-commit
           pre-commit install-hooks
-      - name: Load environment variables
-        run: echo ".env loaded"
-        env:
-          MY_VAR: '${{ secrets.MY_VAR }}'
       - name: Run linters
         run: |
           poetry run isort .
           poetry run black .
+
   test:
     needs: lint
     runs-on: ubuntu-latest
     name: Run tests
     env:
+      # Django settings
       SECRET_KEY: '${{ secrets.SECRET_KEY }}'
+      SIGNING_KEY: '${{ secrets.SIGNING_KEY }}'
+      ALLOWED_HOSTS: 'localhost,127.0.0.1'
+
+      # Database
       DB_ENGINE: '${{ secrets.DB_ENGINE }}'
       DB_NAME: '${{ secrets.DB_NAME }}'
       DB_USER: '${{ secrets.DB_USER }}'
       DB_PASSWORD: '${{ secrets.DB_PASSWORD }}'
       DB_HOST: '${{ secrets.DB_HOST }}'
       DB_PORT: '${{ secrets.DB_PORT }}'
+      TEST_DB_HOST: '${{ secrets.TEST_DB_HOST }}'
+      TEST_DB_PORT: '${{ secrets.TEST_DB_PORT }}'
+
+      # Redis/Celery
+      REDIS_URL: '${{ secrets.REDIS_URL }}'
+      CELERY_BROKER_URL: '${{ secrets.CELERY_BROKER_URL }}'
+      CELERY_RESULT_BACKEND: '${{ secrets.CELERY_RESULT_BACKEND }}'
+
+      # Kafka
+      KAFKA_URL: '${{ secrets.KAFKA_URL }}'
+      KAFKA_BOOTSTRAP_SERVERS: '${{ secrets.KAFKA_BOOTSTRAP_SERVERS }}'
+      KAFKA_AUTH_TO_CORE_TOPIC: '${{ secrets.KAFKA_AUTH_TO_CORE_TOPIC }}'
+      KAFKA_CORE_TO_AUTH_TOPIC: '${{ secrets.KAFKA_CORE_TO_AUTH_TOPIC }}'
+      KAFKA_FILE_TO_CORE_TOPIC: '${{ secrets.KAFKA_FILE_TO_CORE_TOPIC }}'
+      KAFKA_CORE_TO_FILE_TOPIC: '${{ secrets.KAFKA_CORE_TO_FILE_TOPIC }}'
+      KAFKA_CORE_TO_ANALYTICS_TOPIC: '${{ secrets.KAFKA_CORE_TO_ANALYTICS_TOPIC }}'
+      KAFKA_ANALYTICS_TO_CORE_TOPIC: '${{ secrets.KAFKA_ANALYTICS_TO_CORE_TOPIC }}'
+      KAFKA_CONSUMER_GROUP: '${{ secrets.KAFKA_CONSUMER_GROUP }}'
+
+      # Email
+      EMAIL_HOST: '${{ secrets.EMAIL_HOST }}'
+      EMAIL_PORT: '${{ secrets.EMAIL_PORT }}'
+      EMAIL_HOST_USER: '${{ secrets.EMAIL_HOST_USER }}'
+      EMAIL_HOST_PASSWORD: '${{ secrets.EMAIL_HOST_PASSWORD }}'
+      INVITATION_EXPIRATION_DELTA: '${{ secrets.INVITATION_EXPIRATION_DELTA }}'
+      DEFAULT_FROM_EMAIL: '${{ secrets.DEFAULT_FROM_EMAIL }}'
+
+      # AWS/S3
+      AWS_ACCESS_KEY_ID: '${{ secrets.AWS_ACCESS_KEY_ID }}'
+      AWS_SECRET_ACCESS_KEY: '${{ secrets.AWS_SECRET_ACCESS_KEY }}'
+      AWS_REGION: '${{ secrets.AWS_REGION }}'
+      AWS_SES_ENDPOINT_URL: '${{ secrets.AWS_SES_ENDPOINT_URL }}'
+      S3_PUBLIC_URL: '${{ secrets.S3_PUBLIC_URL }}'
+      S3_BUCKET_NAME: '${{ secrets.S3_BUCKET_NAME }}'
+
     steps:
       - name: Checkout code
-        uses: actions/checkout@v3
+        uses: actions/checkout@v4
       - name: Set up Python
         uses: actions/setup-python@v4
         with:
@@ -93,7 +131,8 @@ jobs:
         run: |
           poetry install
       - name: Run tests
-        run: poetry run pytest todo/test.py
+        run: poetry run pytest todo/
+
   build:
     needs: test
     runs-on: ubuntu-latest
