@@ -146,8 +146,6 @@ def parse_user_data_from_message(raw_user_data: dict):
         "is_superuser": raw_user_data.get("is_superuser"),
         "confirmed_at": raw_user_data.get("confirmed_at"),
         "last_login": raw_user_data.get("last_login"),
-        "is_anonymous": raw_user_data.get("is_anonymous"),
-        "is_authenticated": raw_user_data.get("is_authenticated"),
     }
 
 

@@ -21,22 +21,19 @@ class ProjectSerializer(serializers.ModelSerializer):
 
 
 class UserSerializer(serializers.Serializer):
-    id = serializers.UUIDField(read_only=True)
+    id = serializers.UUIDField()
     avatar_url = serializers.CharField(
-        allow_null=True, read_only=True
+        allow_null=True,
     )  # In the future, return a URLField
     is_staff = serializers.BooleanField()
 
-    email = serializers.EmailField(read_only=True)
+    email = serializers.EmailField()
     username = serializers.CharField(max_length=150)
-    created_at = serializers.DateTimeField(read_only=True)
-    is_active = serializers.BooleanField(read_only=True)
+    created_at = serializers.DateTimeField()
+    is_active = serializers.BooleanField()
     is_superuser = serializers.BooleanField()
-    confirmed_at = serializers.DateTimeField(allow_null=True, read_only=True)
-    last_login = serializers.DateTimeField(allow_null=True, read_only=True)
-
-    is_anonymous = serializers.SerializerMethodField()
-    is_authenticated = serializers.SerializerMethodField()
+    confirmed_at = serializers.DateTimeField(allow_null=True)
+    last_login = serializers.DateTimeField(allow_null=True)
 
     class Meta:
         fields = [
@@ -50,8 +47,6 @@ class UserSerializer(serializers.Serializer):
             "is_superuser",
             "confirmed_at",
             "last_login",
-            "is_anonymous",
-            "is_authenticated",
         ]
 
 
