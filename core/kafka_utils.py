@@ -11,14 +11,20 @@ from rest_framework.exceptions import APIException, ValidationError
 class KafkaManager:
     _instance = None
     _lock = Lock()
+    _initialized = False
 
     def __new__(cls):
-        if cls._instance is None:
-            with cls._lock:
-                if cls._instance is None:
-                    cls._instance = super(KafkaManager, cls).__new__(cls)
-                    cls._instance._initialize()
-        return cls._instance
+        with cls._lock:
+            if cls._instance is None:
+                cls._instance = super(KafkaManager, cls).__new__(cls)
+            return cls._instance
+
+    def __init__(self):
+        if not self._initialized:
+            with self._lock:
+                if not self._initialized:
+                    self._initialize()
+                    self.__class__._initialized = True
 
     def _initialize(self):
         """Initialize Kafka producer and consumer."""
@@ -69,20 +75,41 @@ class KafkaManager:
             self._consumers[consumer_key] = consumer
         return self._consumers[consumer_key]
 
+    @staticmethod
+    def _decode_message(msg) -> dict:
+        """Decode a Kafka message and return its data."""
+        try:
+            return json.loads(msg.value().decode("utf-8"))
+        except json.JSONDecodeError as e:
+            raise APIException(
+                detail=f"Error decoding message: {e}", code="message_decoding_error"
+            ) from e
+
+    @staticmethod
+    def _validate_request_id(message_data: dict, expected_request_id: Optional[str]) -> bool:
+        """Validate the message's request ID if provided."""
+        if expected_request_id is None:
+            return True
+        received_request_id = message_data.get("request_id")
+        if received_request_id != expected_request_id:
+            return False
+        return True
+
     def consume_messages(
         self,
         topics: list,
         group_id: str,
         message_handler: Callable,
         expected_request_id: Optional[str] = None,
+        stop_flag: Optional[Callable[[], bool]] = None,
     ):
         """
-        Continuously poll for messages from Kafka and process them using the provided handler.
-        Checks the request_id if expected_request_id is provided.
+        Poll for messages from Kafka and process them using the provided handler.
+        Stops if stop_flag returns True or a message is processed successfully.
         """
         consumer = self.get_consumer(topics, group_id)
         try:
-            while True:
+            while stop_flag is None or not stop_flag():
                 msg = consumer.poll(timeout=1.0)
                 if msg is None:
                     continue
@@ -92,26 +119,17 @@ class KafkaManager:
                     raise KafkaException(msg.error())
 
                 try:
-                    message_data = json.loads(msg.value().decode("utf-8"))
-                    received_request_id = message_data.get("request_id")
-                    if expected_request_id and received_request_id != expected_request_id:
-                        print(
-                            f"Skipping message with unexpected request ID: {received_request_id}"
-                        )
+                    message_data = self._decode_message(msg)
+                    if not self._validate_request_id(message_data, expected_request_id):
                         continue
                     consumer.commit(msg)
                     result = message_handler(message_data)
                     return result
-                except json.JSONDecodeError as e:
-                    raise APIException(
-                        detail=f"Error decoding message: {e}", code="message_decoding_error"
-                    ) from e
                 except ValidationError:
                     raise
                 except Exception as e:  # pylint: disable=broad-exception-caught
                     raise APIException(
                         detail=f"Error processing message: {e}", code="message_processing_error"
                     ) from e
-
         except KeyboardInterrupt:
             pass
