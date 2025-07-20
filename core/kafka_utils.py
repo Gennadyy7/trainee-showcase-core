@@ -69,6 +69,7 @@ class KafkaManager:
                     "group.id": group_id,
                     "auto.offset.reset": "earliest",
                     "enable.auto.commit": False,
+                    "max.poll.interval.ms": 7200000,
                 }
             )
             consumer.subscribe(topics)
