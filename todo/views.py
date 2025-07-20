@@ -15,21 +15,7 @@ from rest_framework.viewsets import GenericViewSet
 
 from core.kafka_utils import KafkaManager
 from todo.filters import TaskFilterBackend
-from todo.message_handlers import (
-    handle_delete_file_result,
-    handle_delete_user_result,
-    handle_generate_upload_url_result,
-    handle_get_user_project_stats_result,
-    handle_get_user_result,
-    handle_get_users_result,
-    handle_login_result,
-    handle_password_reset_confirm_result,
-    handle_password_reset_initialization_result,
-    handle_refresh_result,
-    handle_resend_verification_result,
-    handle_token_verification_result,
-    handle_update_user_result,
-)
+from todo.message_handlers import MessageHandler
 from todo.models import (
     Attachment,
     Invitation,
@@ -133,7 +119,7 @@ class ProjectViewSet(viewsets.ModelViewSet):
         kafka_data = kafka_manager.consume_messages(
             topics=[settings.KAFKA_FILE_TO_CORE_TOPIC],
             group_id="file_group",
-            message_handler=handle_generate_upload_url_result,
+            message_handler=MessageHandler.handle_generate_upload_url_result,
             expected_request_id=request_id,
         )
 
@@ -181,7 +167,7 @@ class ProjectViewSet(viewsets.ModelViewSet):
         kafka_manager.consume_messages(
             topics=[settings.KAFKA_FILE_TO_CORE_TOPIC],
             group_id="file_group",
-            message_handler=handle_delete_file_result,
+            message_handler=MessageHandler.handle_delete_file_result,
             expected_request_id=request_id,
         )
 
@@ -248,7 +234,7 @@ class TaskViewSet(viewsets.ModelViewSet):
         kafka_data = kafka_manager.consume_messages(
             topics=[settings.KAFKA_FILE_TO_CORE_TOPIC],
             group_id="file_group",
-            message_handler=handle_generate_upload_url_result,
+            message_handler=MessageHandler.handle_generate_upload_url_result,
             expected_request_id=request_id,
         )
 
@@ -296,7 +282,7 @@ class TaskViewSet(viewsets.ModelViewSet):
         kafka_manager.consume_messages(
             topics=[settings.KAFKA_FILE_TO_CORE_TOPIC],
             group_id="file_group",
-            message_handler=handle_delete_file_result,
+            message_handler=MessageHandler.handle_delete_file_result,
             expected_request_id=request_id,
         )
 
@@ -351,7 +337,7 @@ class TokenVerificationAPIView(APIView):
         detail = kafka_manager.consume_messages(
             topics=[settings.KAFKA_AUTH_TO_CORE_TOPIC],
             group_id="temp_group",
-            message_handler=handle_token_verification_result,
+            message_handler=MessageHandler.handle_token_verification_result,
             expected_request_id=request_id,
         )
 
@@ -383,7 +369,7 @@ class AuthorizationAPIView(APIView):
         result_data = kafka_manager.consume_messages(
             topics=[settings.KAFKA_AUTH_TO_CORE_TOPIC],
             group_id="temp_group",
-            message_handler=handle_login_result,
+            message_handler=MessageHandler.handle_login_result,
             expected_request_id=request_id,
         )
 
@@ -415,7 +401,7 @@ class RefreshAPIView(APIView):
         result_data = kafka_manager.consume_messages(
             topics=[settings.KAFKA_AUTH_TO_CORE_TOPIC],
             group_id="temp_group",
-            message_handler=handle_refresh_result,
+            message_handler=MessageHandler.handle_refresh_result,
             expected_request_id=request_id,
         )
 
@@ -445,7 +431,7 @@ class ResetAPIView(APIView):
         result_data = kafka_manager.consume_messages(
             topics=[settings.KAFKA_AUTH_TO_CORE_TOPIC],
             group_id="temp_group",
-            message_handler=handle_password_reset_initialization_result,
+            message_handler=MessageHandler.handle_password_reset_initialization_result,
             expected_request_id=request_id,
         )
 
@@ -478,7 +464,7 @@ class ResetConfirmAPIView(APIView):
         result_data = kafka_manager.consume_messages(
             topics=[settings.KAFKA_AUTH_TO_CORE_TOPIC],
             group_id="temp_group",
-            message_handler=handle_password_reset_confirm_result,
+            message_handler=MessageHandler.handle_password_reset_confirm_result,
             expected_request_id=request_id,
         )
 
@@ -510,7 +496,7 @@ class ResendVerificationAPIView(APIView):
         result_data = kafka_manager.consume_messages(
             topics=[settings.KAFKA_AUTH_TO_CORE_TOPIC],
             group_id="temp_group",
-            message_handler=handle_resend_verification_result,
+            message_handler=MessageHandler.handle_resend_verification_result,
             expected_request_id=request_id,
         )
 
@@ -560,12 +546,12 @@ class UserViewSet(
             "user_id": str(user_id),
             "event_type": event_type,
         }
-        return self._get_kafka_result(message, handle_get_user_result)
+        return self._get_kafka_result(message, MessageHandler.handle_get_user_result)
 
     def _get_users_data_from_kafka(self, **kwargs):
         """Fetch paginated/filtered users list from Kafka"""
         message = {"event_type": "GET_USERS_REQUEST", **kwargs}
-        return self._get_kafka_result(message, handle_get_users_result)
+        return self._get_kafka_result(message, MessageHandler.handle_get_users_result)
 
     @staticmethod
     def _get_user_data_from_db(user_ids):
@@ -638,7 +624,7 @@ class UserViewSet(
         }
         kafka_data = self._get_kafka_result(
             message,
-            handle_generate_upload_url_result,
+            MessageHandler.handle_generate_upload_url_result,
             settings.KAFKA_CORE_TO_FILE_TOPIC,
             settings.KAFKA_FILE_TO_CORE_TOPIC,
             "file_group",
@@ -678,7 +664,7 @@ class UserViewSet(
 
         self._get_kafka_result(
             message,
-            handle_delete_file_result,
+            MessageHandler.handle_delete_file_result,
             sending_topic=settings.KAFKA_CORE_TO_FILE_TOPIC,
             receiving_topic=settings.KAFKA_FILE_TO_CORE_TOPIC,
             group_id="file_group",
@@ -730,7 +716,7 @@ class UserViewSet(
             "user_id": str(user_id),
             "username": serializer.validated_data.get("username"),
         }
-        kafka_data = self._get_kafka_result(message, handle_update_user_result)
+        kafka_data = self._get_kafka_result(message, MessageHandler.handle_update_user_result)
         db_data = self._get_user_data_from_db(user_id)
         serializer = self._validate_serializer(self.get_serializer(data={**kafka_data, **db_data}))
         return Response(serializer.validated_data)
@@ -746,7 +732,7 @@ class UserViewSet(
             "event_type": "DELETE_USER_REQUEST",
             "user_id": str(user_id),
         }
-        self._get_kafka_result(message, handle_delete_user_result)
+        self._get_kafka_result(message, MessageHandler.handle_delete_user_result)
         user_instance.delete()
         return Response(status=status.HTTP_204_NO_CONTENT)
 
@@ -771,7 +757,7 @@ class UserViewSet(
         }
         kafka_result = self._get_kafka_result(
             message,
-            handle_get_user_project_stats_result,
+            MessageHandler.handle_get_user_project_stats_result,
             sending_topic=settings.KAFKA_CORE_TO_ANALYTICS_TOPIC,
             receiving_topic=settings.KAFKA_ANALYTICS_TO_CORE_TOPIC,
             group_id="analytics_stats_group",

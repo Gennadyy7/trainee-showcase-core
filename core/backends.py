@@ -3,7 +3,7 @@ from django.contrib.auth import get_user_model
 from rest_framework.exceptions import AuthenticationFailed
 
 from core.kafka_utils import KafkaManager
-from todo.message_handlers import handle_auth_response
+from todo.message_handlers import MessageHandler
 
 
 class ExternalAuthBackend:
@@ -33,7 +33,7 @@ class ExternalAuthBackend:
             user = kafka_manager.consume_messages(
                 topics=[settings.KAFKA_AUTH_TO_CORE_TOPIC],
                 group_id="temp_group",
-                message_handler=handle_auth_response,
+                message_handler=MessageHandler.handle_auth_response,
                 expected_request_id=request_id,
             )
         except Exception as e:

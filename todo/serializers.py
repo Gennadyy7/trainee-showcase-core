@@ -8,7 +8,7 @@ from rest_framework import serializers
 from rest_framework.exceptions import ValidationError
 
 from core.kafka_utils import KafkaManager
-from todo.message_handlers import handle_user_created
+from todo.message_handlers import MessageHandler
 from todo.models import Invitation, Permission, Project, ProjectUser, Role, Task
 from todo.tasks import send_invitation_email
 
@@ -170,7 +170,7 @@ class UserRegistrationSerializer(serializers.ModelSerializer):
         user_instance = kafka_manager.consume_messages(
             topics=[settings.KAFKA_AUTH_TO_CORE_TOPIC],
             group_id="temp_group",
-            message_handler=handle_user_created,
+            message_handler=MessageHandler.handle_user_created,
             expected_request_id=request_id,
         )
 
