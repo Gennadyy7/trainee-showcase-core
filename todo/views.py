@@ -29,7 +29,7 @@ from todo.pagination import StandardPagination
 from todo.permissions import (
     InvitationPermission,
     IsInvitedUser,
-    IsSafeOrSuperUser,
+    IsSafeOrCreatorWithProjectOrSuperUser,
     ProjectPermission,
     ProjectUserPermission,
     TaskAttachmentPermission,
@@ -294,7 +294,7 @@ class TaskViewSet(viewsets.ModelViewSet):
 class RoleViewSet(viewsets.ModelViewSet):
     queryset = Role.objects.all()
     serializer_class = RoleSerializer
-    permission_classes = [IsSafeOrSuperUser]
+    permission_classes = [IsSafeOrCreatorWithProjectOrSuperUser]
 
 
 @extend_schema(tags=["Reading For The Permission Entity"])

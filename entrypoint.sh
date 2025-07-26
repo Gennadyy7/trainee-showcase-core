@@ -6,5 +6,5 @@ python manage.py migrate --noinput || {
   exit 1
 }
 
-echo "Starting application..."
-exec gunicorn --bind 0.0.0.0:8000 core.wsgi:application
+echo "Starting supervisord..."
+exec supervisord -c /etc/supervisor/conf.d/supervisord.conf

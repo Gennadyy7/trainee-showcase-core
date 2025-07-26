@@ -159,9 +159,14 @@ class InvitationPermission(GeneralPermission):
     TARGET_MODEL = "invitation"
 
 
-class IsSafeOrSuperUser(BasePermission):
+class IsSafeOrCreatorWithProjectOrSuperUser(BasePermission):
     def has_permission(self, request, view):  # pylint: disable=W0613
-        """Check if request is safe or made by superuser."""
+        """
+        Grant permissions based on request method and user status:
+        - SAFE methods: any authenticated user
+        - POST: only users with at least one personally created project
+        - All other actions: superusers only
+        """
         user = request.user
         if isinstance(user, AnonymousUser):
             return False
@@ -169,7 +174,9 @@ class IsSafeOrSuperUser(BasePermission):
             return True
         if request.method in permissions.SAFE_METHODS:
             return True
-        return bool(request.user and user.is_superuser)
+        if request.method == "POST":
+            return Project.objects.filter(created_by=user).exists()
+        return False
 
 
 class UserPermission(BasePermission):
