@@ -24,14 +24,17 @@ class MessageHandler:
         """
         MessageHandler.handle_error_event(message, error_code="user_creation_error")
         user_id = message.get("user_id")
+        email = message.get("email")
         avatar_url = message.get("avatar_url")
         if not user_id:
             raise APIException(detail="Missing user_id in message", code="missing_user_id")
+        if not email:
+            raise APIException(detail="Missing email in message", code="missing_email")
         user_model = get_user_model()
         try:
             return user_model.objects.get(id=user_id)
         except ObjectDoesNotExist:
-            return user_model.objects.create(id=user_id, avatar_url=avatar_url)
+            return user_model.objects.create(id=user_id, avatar_url=avatar_url, email=email)
 
     @staticmethod
     def handle_token_verification_result(message: dict):

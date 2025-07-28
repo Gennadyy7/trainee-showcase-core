@@ -70,12 +70,12 @@ services:
         condition: service_started
       kafka:
         condition: service_started
-      localstack:
+      localstackcore:
         condition: service_started
     env_file:
       - .env
 
-  localstack:
+  localstackcore:
     image: localstack/localstack
     networks:
       - kafka-network
@@ -90,6 +90,7 @@ services:
       - "4566:4566"
     volumes:
       - "/var/run/docker.sock:/var/run/docker.sock"
+      - "./localstack_init:/etc/localstack/init/ready.d"
 
 volumes:
   postgres_data:

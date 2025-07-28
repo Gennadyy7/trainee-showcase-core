@@ -182,10 +182,9 @@ class UserRegistrationSerializer(serializers.ModelSerializer):
 class InvitationSerializer(serializers.ModelSerializer):
     class Meta:
         model = Invitation
-        fields = "__all__"
+        exclude = ["token"]
         read_only_fields = [
             "id",
-            "token",
             "expires_at",
             "accepted",
             "created_at",
@@ -272,3 +271,7 @@ class UserUpdateSerializer(serializers.Serializer):
             instance.avatar_url = validated_data["avatar_url"]
             instance.save()
         return instance
+
+
+class InvitationAcceptSerializer(serializers.Serializer):
+    token = serializers.CharField(required=True, max_length=255)

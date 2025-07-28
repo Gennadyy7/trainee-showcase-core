@@ -7,6 +7,12 @@ from rest_framework.exceptions import ValidationError
 
 class User(models.Model):
     id = models.UUIDField(primary_key=True)
+    email = models.EmailField(
+        help_text=(
+            "User email populated passively from auth service."
+            "No validation constraints applied."
+        )
+    )
     avatar_url = models.URLField(null=True, blank=True)
     is_staff = models.BooleanField(default=False)
 

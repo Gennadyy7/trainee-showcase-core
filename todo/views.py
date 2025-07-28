@@ -15,6 +15,7 @@ from rest_framework.viewsets import GenericViewSet
 
 from core.kafka_utils import KafkaManager
 from todo.filters import TaskFilterBackend
+from todo.kafka_helper import get_kafka_result
 from todo.message_handlers import MessageHandler
 from todo.models import (
     Attachment,
@@ -38,6 +39,7 @@ from todo.permissions import (
 )
 from todo.serializers import (
     AuthorizationSerializer,
+    InvitationAcceptSerializer,
     InvitationSerializer,
     PermissionSerializer,
     ProjectSerializer,
@@ -527,18 +529,13 @@ class UserViewSet(
         message, handler, sending_topic=None, receiving_topic=None, group_id=None
     ):
         """Common method for working with Kafka"""
-        kafka_manager = KafkaManager()
-        request_id = kafka_manager.send_message(
-            settings.KAFKA_CORE_TO_AUTH_TOPIC if not sending_topic else sending_topic, message
+        return get_kafka_result(
+            message=message,
+            handler=handler,
+            sending_topic=sending_topic,
+            receiving_topic=receiving_topic,
+            group_id=group_id,
         )
-
-        result = kafka_manager.consume_messages(
-            topics=[settings.KAFKA_AUTH_TO_CORE_TOPIC if not receiving_topic else receiving_topic],
-            group_id="temp_group" if not group_id else group_id,
-            message_handler=handler,
-            expected_request_id=request_id,
-        )
-        return result
 
     def _get_user_data_from_kafka(self, user_id, event_type):
         """Fetch user data from Kafka"""
@@ -787,12 +784,26 @@ class InvitationViewSet(
             return Invitation.objects.all()
         return Invitation.objects.filter(Q(invited_by=user) | Q(invited_user=user))
 
-    @action(detail=True, methods=["post"], permission_classes=[IsInvitedUser])
+    @action(
+        detail=True,
+        methods=["post"],
+        permission_classes=[IsInvitedUser],
+        serializer_class=InvitationAcceptSerializer,
+    )
     def accept(self, request, *args, **kwargs):  # pylint: disable=W0613
         """
         Accepts the invitation if it is valid and not expired.
+        The request body must contain a valid token.
         """
         invitation = self.get_object()
+
+        serializer = self.get_serializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+
+        provided_token = serializer.validated_data["token"]
+
+        if invitation.token != provided_token:
+            return Response({"error": "Invalid token"}, status=status.HTTP_400_BAD_REQUEST)
 
         if invitation.expires_at < timezone.now():
             return Response({"error": "Invitation expired"}, status=status.HTTP_400_BAD_REQUEST)

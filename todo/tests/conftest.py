@@ -1,3 +1,4 @@
+# pylint: disable=missing-function-docstring
 import json
 import types
 import uuid
@@ -72,6 +73,7 @@ def mock_kafka_manager(mocker):
     mock_class.return_value = instance
 
     mocker.patch("todo.views.KafkaManager", mock_class)
+    mocker.patch("todo.kafka_helper.KafkaManager", mock_class)
     mocker.patch("todo.serializers.KafkaManager", mock_class)
     mocker.patch("core.backends.KafkaManager", mock_class)
     return mock_class
@@ -113,7 +115,11 @@ def mock_user_model_creation(mocker):
         raise ObjectDoesNotExist
 
     objects_mock.get.side_effect = exception_throwing
-    objects_mock.create.side_effect = lambda **kwargs: get_user_model()(**kwargs)
+    objects_mock.create.side_effect = (
+        lambda **kwargs: get_user_model()(  # pylint: disable=unnecessary-lambda
+            **kwargs  # pylint: disable=unnecessary-lambda
+        )
+    )  # pylint: disable=unnecessary-lambda
     mocker.patch("todo.message_handlers.get_user_model", return_value=user_model_mock)
     return user_model_mock
 

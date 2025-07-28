@@ -25,6 +25,7 @@ def test_user_registration_handler_creation(
         {
             "user_id": user_id,
             "avatar_url": None,
+            "email": "test@example.com",
         }
     )
 
@@ -50,7 +51,9 @@ def test_user_registration_handler_creation(
     assert message["username"] == data["username"]
     assert message["password"] == data["password"]
 
-    mock_user_model_creation.objects.create.assert_called_once_with(id=user_id, avatar_url=None)
+    mock_user_model_creation.objects.create.assert_called_once_with(
+        id=user_id, avatar_url=None, email=data["email"]
+    )
 
     response_data = response.json()
     assert response_data["id"] == user_id
@@ -874,8 +877,10 @@ def test_invitation_accept_handler_success(
 ):
     url_name = "invitation-detail"
     http_method = "post"
+    test_token = str(uuid.uuid4())
     invitation_id = uuid.uuid4()
     test_invitation.id = invitation_id
+    test_invitation.token = test_token
     url_kwargs = {"pk": invitation_id}
     url_action_suffix = "accept"
 
@@ -892,6 +897,7 @@ def test_invitation_accept_handler_success(
         http_method,
         url_kwargs=url_kwargs,
         url_action_suffix=url_action_suffix,
+        data={"token": test_token},
     )
 
     assert response.status_code == status.HTTP_200_OK

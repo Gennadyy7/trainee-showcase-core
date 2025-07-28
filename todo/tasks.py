@@ -1,7 +1,6 @@
-import asyncio
 from datetime import timedelta
 
-import aioboto3
+import boto3
 from botocore.exceptions import BotoCoreError, ClientError
 from celery import shared_task
 from django.conf import settings
@@ -13,27 +12,28 @@ from core.kafka_utils import KafkaManager
 from .models import Invitation, Notification, Project, Task, TaskExecutionLog, User
 
 
-async def send_email_ses(subject, message, recipient):
-    """Sending email through AWS SES using aioboto3."""
-    session = aioboto3.Session(
+def send_email_ses(subject, message, recipient):
+    """Sending email through AWS SES using boto3."""
+    client = boto3.client(
+        "ses",
         aws_access_key_id="test",
         aws_secret_access_key="test",
         region_name="us-east-1",
+        endpoint_url="http://localstackcore:4566",
     )
-    async with session.client("ses", endpoint_url="http://localstack:4566") as client:
-        try:
-            response = await client.send_email(
-                Source="todo_email@gmail.com",
-                Destination={"ToAddresses": [recipient]},
-                Message={
-                    "Subject": {"Data": subject},
-                    "Body": {"Text": {"Data": message}},
-                },
-            )
-            return response.get("MessageId") is not None
-        except (BotoCoreError, ClientError) as e:
-            print(f"Error sending email via SES: {e}")
-            return False
+    try:
+        response = client.send_email(
+            Source="no-reply@yourdomain.com",
+            Destination={"ToAddresses": [recipient]},
+            Message={
+                "Subject": {"Data": subject},
+                "Body": {"Text": {"Data": message}},
+            },
+        )
+        return response.get("MessageId") is not None
+    except (BotoCoreError, ClientError) as e:
+        print(f"Error sending email via SES: {e}")
+        return False
 
 
 @shared_task
@@ -58,12 +58,10 @@ def notify_task_deadline():
                 is_sent=False,
             )
 
-            success = asyncio.run(
-                send_email_ses(
-                    subject=f"Reminder: the deadline for the task {task.title}",
-                    message=notification.message,
-                    recipient=performer.email,
-                )
+            success = send_email_ses(
+                subject=f"Reminder: the deadline for the task {task.title}",
+                message=notification.message,
+                recipient=performer.email,
             )
             notification.is_sent = success
             notification.save()
@@ -78,15 +76,13 @@ def send_invitation_email(invitation_id):
     """Send a project invitation to the mail with the given role."""
     invitation = Invitation.objects.get(id=invitation_id)
 
-    success = asyncio.run(
-        send_email_ses(
-            subject="You are invited to join the project.",
-            message=(
-                f"You are invited to join the project as an {invitation.role.name}. "
-                f"Here is your token: {invitation.token}"
-            ),
-            recipient=invitation.invited_user.email,
-        )
+    success = send_email_ses(
+        subject="You are invited to join the project.",
+        message=(
+            f"You are invited to join the project as an {invitation.role.name}. "
+            f"Here is your token: {invitation.token}"
+        ),
+        recipient=invitation.invited_user.email,
     )
     invitation.is_sent = success
     invitation.save()
